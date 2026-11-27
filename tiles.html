@@ -305,7 +305,7 @@ function renderClimb(AC, style, step, level) {
   guitar(41, end, hold, 1); leadNote(77, end, hold * 0.8, 0.16); kick(end); snare(end, 0.9);
 }
 
-let soundOn = false; try { soundOn = localStorage.getItem("puzzleSound") === "on"; } catch (e) {}
+let soundOn = true; try { soundOn = localStorage.getItem("puzzleSound") !== "off"; } catch (e) {}   // on unless the player turned it off
 let AC = null;
 function fanfare(soft) {                        // the victory tune: "climb", electro-punk; quieter and a bit slower after hints
   if (!soundOn) return;
@@ -315,9 +315,26 @@ function fanfare(soft) {                        // the victory tune: "climb", el
     renderClimb(AC, "punk", soft ? 0.17 : 0.14, soft ? 0.1 : 0.2);
   } catch (e) {}
 }
+function chime() {                              // gentle sound check when sound is switched on: C (3 counts), C (3), E (2), then C and F together (4)
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === "suspended") AC.resume();
+    const f = n => 440 * Math.pow(2, (n - 69) / 12), c = 0.16, t0 = AC.currentTime + 0.05, out = AC.createGain();
+    out.gain.value = 0.16; out.connect(AC.destination);
+    const ep = (m, start, dur) => {               // simple electric piano: a soft sine with a touch of its octave, gentle fade
+      for (const [k, a] of [[1, 1], [2, 0.18]]) {
+        const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = f(m) * k;
+        g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(a, start + 0.012);
+        g.gain.setTargetAtTime(a * 0.35, start + 0.012, 0.25); g.gain.setTargetAtTime(0, start + dur * 0.92, 0.06);
+        o.connect(g); g.connect(out); o.start(start); o.stop(start + dur + 0.4);
+      }
+    };
+    ep(60, t0, 3 * c); ep(60, t0 + 3 * c, 3 * c); ep(64, t0 + 6 * c, 2 * c); ep(60, t0 + 8 * c, 4 * c); ep(65, t0 + 8 * c, 4 * c);
+  } catch (e) {}
+}
 function soundButton(el) {
   const draw = () => { el.textContent = soundOn ? "\u266A Sound: on" : "\u266A Sound: off"; };
-  el.onclick = () => { soundOn = !soundOn; try { localStorage.setItem("puzzleSound", soundOn ? "on" : "off"); } catch (e) {} draw(); if (soundOn) fanfare(false); };
+  el.onclick = () => { soundOn = !soundOn; try { localStorage.setItem("puzzleSound", soundOn ? "on" : "off"); } catch (e) {} draw(); if (soundOn) chime(); };
   draw();
 }
 
