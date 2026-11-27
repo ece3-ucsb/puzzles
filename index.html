@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Word puzzles: Wordle in One, mini crossword, word chain</title>
+<style>
+:root { --g:#6aaa64; --y:#c9b458; --b:#787c7e; --sel:#ffe08a; --word:#d7e8fb; --ink:#222; --muted:#666; --sq: min(56px, 15vw); }
+* { box-sizing: border-box; }
+body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); -webkit-user-select:none; user-select:none; touch-action: manipulation; }
+main { max-width: 620px; margin: 0 auto; padding: 10px 12px 230px; }
+h1 { font-size: 1.2rem; margin: 6px 0; }
+.tabs { display:flex; gap:6px; flex-wrap:wrap; margin: 6px 0 10px; }
+button { font: inherit; font-size: .92rem; padding: 7px 11px; border-radius: 8px; border: 1px solid #bbb; background:#f6f6f6; cursor:pointer; color: var(--ink); }
+button.on { background:#1f5fa8; color:#fff; border-color:#1f5fa8; }
+.bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin: 8px 0; }
+.hint { color: var(--muted); font-size: .86rem; }
+.title { font-weight: 700; font-size: 1.05rem; margin: 4px 0 2px; }
+.status { min-height: 1.3em; font-weight: 600; }
+.ok { color: #2e7d32; } .bad { color: #b00020; }
+/* wordle in one */
+.wrow { display:flex; align-items:center; gap: 6px; margin: 10px 0; --sq: min(56px, 10vw); }
+.wnum { width: 1.3em; font-weight: 700; }
+.t { width: calc(var(--sq)*.8); height: calc(var(--sq)*.8); display:flex; align-items:center; justify-content:center; font-weight:800; font-size: calc(var(--sq)*.4); color:#fff; text-transform:uppercase; }
+.tg { background:var(--g); } .ty { background:var(--y); } .tb { background:var(--b); }
+.tiles { display:flex; gap:4px; }
+.ans { display:flex; gap:3px; cursor:pointer; padding:3px; border-radius:6px; border:2px solid transparent; }
+.ans.active { border-color: #c9b458; }
+.ans div { width: calc(var(--sq)*.6); height: calc(var(--sq)*.68); border:1.5px solid #bbb; display:flex; align-items:center; justify-content:center; font-weight:800; font-size: calc(var(--sq)*.36); text-transform:uppercase; background:#fff; }
+.ans.solved div { border-color: var(--g); color: #1e5a1e; }
+.ans.wrong div { border-color: #b00020; }
+.poem { font-style: italic; margin: 14px 0 4px; line-height: 1.6; }
+.poem b { font-style: normal; display:inline-block; min-width: 3.6em; border-bottom: 2px solid #999; text-align:center; }
+/* crossword */
+.xgrid { display:grid; gap:0; border: 3px solid #000; width: max-content; margin: 6px 0; }
+.xc { width: var(--sq); height: var(--sq); border: 1px solid #555; position: relative; display:flex; align-items:center; justify-content:center; font-weight:700; font-size: calc(var(--sq)*.5); text-transform:uppercase; background:#fff; cursor:pointer; }
+.xc.blk { background:#000; cursor: default; }
+.xc .n { position:absolute; left:3px; top:1px; font-size: calc(var(--sq)*.2); font-weight:500; }
+.xc.inword { background: var(--word); } .xc.cur { background: var(--sel); }
+.xc.wrongl { color:#b00020; } .xc.rev { color:#1f5fa8; }
+.clue { padding: 6px 8px; border-radius: 6px; margin: 6px 0; background:#f4f6fa; font-size: .98rem; }
+.clues { display:grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: .9rem; margin-top: 8px; }
+.clues div.c { padding: 2px 4px; border-radius: 4px; cursor:pointer; } .clues div.c.on { background: var(--word); }
+.clues h4 { margin: 4px 0; }
+/* chain */
+.chain { position: relative; margin: 8px 0; }
+.crow { display:flex; align-items:center; margin: 4px 0; }
+.crow .lab { width: 1.4em; font-weight:700; }
+.cc { width: calc(var(--sq)*.62); height: calc(var(--sq)*.62); border: 1.3px solid #333; display:flex; align-items:center; justify-content:center; font-weight:700; font-size: calc(var(--sq)*.34); text-transform:uppercase; background:#fff; cursor:pointer; margin-right:-1.3px; }
+.cc.sh { background: #e8eef7; } .cc.inword { background: var(--word); } .cc.cur { background: var(--sel); }
+.cc.given { color:#555; } .cc.wrongl { color:#b00020; } .cc.rev { color:#1f5fa8; }
+.sp { width: calc(var(--sq)*.62 - 1.3px); flex: none; }
+@media (max-width: 600px) { .chain .sp { display: none; } .chain { --sq: min(56px, 13vw); } }
+html, body { overflow-x: hidden; }
+/* keyboard */
+.kb { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #eceef1; padding: 6px 4px 10px; border-top: 1px solid #ccc; }
+.kb .r { display:flex; justify-content:center; gap: 4px; margin: 4px 0; }
+.kb button { flex: 1; max-width: 44px; padding: 12px 0; font-weight: 700; background:#fff; border-color:#c8c8c8; }
+.kb button.wide { max-width: 70px; font-size: .8rem; }
+textarea { width: 100%; height: 110px; font-family: ui-monospace, Menlo, monospace; font-size: .8rem; }
+details { margin: 10px 0; } summary { cursor: pointer; font-weight: 600; }
+@media (hover:hover) and (pointer:fine) { .kb { position: static; background: none; border: none; } main { padding-bottom: 20px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Word puzzles</h1>
+  <div class="tabs" id="tabs"></div>
+  <div style="float:right;margin-top:-44px"><button id="snd"></button></div>
+  <div class="hint" style="margin:-4px 0 8px">Tile games: <a href="tiles.html#mode=7to5">7to5: a quick warm-up</a> &middot; <a href="tiles.html#mode=12set">12set: the bigger deal</a></div>
+  <div class="title" id="ptitle"></div>
+  <div id="area"></div>
+  <div class="status" id="status"></div>
+  <div class="bar" id="btns"></div>
+  <div class="hint" id="help"></div>
+  <details>
+    <summary>Play your own puzzle, or share one</summary>
+    <div class="hint">Paste a puzzle (the text your notebook prints) and press Load. "Share link" copies a link that opens this exact puzzle.</div>
+    <textarea id="json"></textarea>
+    <div class="bar"><button id="load">Load</button><button id="share">Share link</button><button id="showjson">Show this puzzle's text</button></div>
+  </details>
+</main>
+<div class="kb" id="kb"></div>
+<script>
+// The climbing tune: F F# G G# A C G# C G C D E, then high F (one octave above the first F).
+const CLIMB = [65, 66, 67, 68, 69, 72, 68, 72, 67, 72, 74, 76];
+const CLIMB_BASS = [41, 41, 41, 41, 41, 41, 44, 44, 36, 36, 36, 36];   // F under the climb, Ab under G#-C, C under G-C-D-E
+function renderClimb(AC, style, step, level) {
+  const f = n => 440 * Math.pow(2, (n - 69) / 12), t0 = AC.currentTime + 0.05, out = AC.createGain();
+  out.gain.value = level || 0.2; out.connect(AC.destination);
+  const end = t0 + CLIMB.length * step, hold = 1.2;
+  if (style === "synth") {               // same sound as the current tune: plucky synth lead, synth bass, light theremin
+    function lead(m, start, dur, lv, bright) {
+      const fr = f(m), lp = AC.createBiquadFilter(), g = AC.createGain(); lp.type = "lowpass"; lp.Q.value = 6;
+      lp.frequency.setValueAtTime(Math.min(12000, fr * bright), start); lp.frequency.setTargetAtTime(fr * 2.2, start + 0.005, 0.12);
+      g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv, start + 0.006); g.gain.setTargetAtTime(lv * 0.65, start + 0.006, 0.1); g.gain.setTargetAtTime(0, start + dur, 0.07);
+      for (const [type, c, mul, a] of [["sawtooth", -8, 1, 0.5], ["sawtooth", 8, 1, 0.5], ["square", 0, 0.5, 0.25]]) {
+        const o = AC.createOscillator(), og = AC.createGain(); o.type = type; o.frequency.value = fr * mul; o.detune.value = c; og.gain.value = a; o.connect(og); og.connect(lp); o.start(start); o.stop(start + dur + 0.6); }
+      lp.connect(g); g.connect(out);
+    }
+    CLIMB.forEach((m, i) => lead(m, t0 + i * step, step * 0.9, 0.5, 9));
+    CLIMB_BASS.forEach((m, i) => lead(m - 12 + 12, t0 + i * step, step * 0.95, 0.35, 5));
+    lead(77, end, hold, 0.55, 10); lead(41, end, hold, 0.4, 5);
+    const o = AC.createOscillator(), g = AC.createGain(), vib = AC.createOscillator(), vg = AC.createGain();
+    o.type = "sine"; vib.frequency.value = 6.2; vib.connect(vg); vg.connect(o.frequency);
+    CLIMB.concat([77]).forEach((m, i) => o.frequency.setTargetAtTime(f(m + 12), t0 + i * step, 0.03));
+    vg.gain.setValueAtTime(0, t0); vg.gain.linearRampToValueAtTime(f(89) * 0.012, end + 0.5);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.18, t0 + 0.06); g.gain.setTargetAtTime(0, end + hold, 0.2);
+    o.connect(g); g.connect(out); o.start(t0); o.stop(end + hold + 1); vib.start(t0); vib.stop(end + hold + 1);
+    return;
+  }
+  // electro-punk: distorted power chords, pumping bass, kick and snare
+  const dist = AC.createWaveShaper(), curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(4 * x); }
+  dist.curve = curve; const dlp = AC.createBiquadFilter(); dlp.type = "lowpass"; dlp.frequency.value = 4200;
+  const dg = AC.createGain(); dg.gain.value = 0.55; dist.connect(dlp); dlp.connect(dg); dg.connect(out);
+  function guitar(m, start, dur, lv) {   // root + fifth + octave through distortion = power chord
+    for (const [iv, a] of [[0, 1], [7, 0.8], [12, 0.5]]) for (const c of [-7, 7]) {
+      const o = AC.createOscillator(), g = AC.createGain(); o.type = "sawtooth"; o.frequency.value = f(m + iv); o.detune.value = c;
+      g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv * a * 0.3, start + 0.004); g.gain.setTargetAtTime(lv * a * 0.18, start + 0.01, 0.15);
+      g.gain.setTargetAtTime(0, start + dur, 0.05); o.connect(g); g.connect(dist); o.start(start); o.stop(start + dur + 0.4); }
+  }
+  function leadNote(m, start, dur, lv) { // bright square lead riding on top
+    const o = AC.createOscillator(), g = AC.createGain(), lp = AC.createBiquadFilter(); o.type = "square"; o.frequency.value = f(m);
+    lp.type = "lowpass"; lp.frequency.value = 5000; g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv, start + 0.004);
+    g.gain.setTargetAtTime(0, start + dur, 0.03); o.connect(lp); lp.connect(g); g.connect(out); o.start(start); o.stop(start + dur + 0.3);
+  }
+  const noise = AC.createBuffer(1, AC.sampleRate * 0.5, AC.sampleRate); { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  function kick(t) { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(1e-3, t + 0.25); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.3); }
+  function snare(t, len) { const n = AC.createBufferSource(), g = AC.createGain(), hp = AC.createBiquadFilter(); n.buffer = noise; hp.type = "highpass"; hp.frequency.value = 1500;
+    g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(1e-3, t + (len || 0.15)); n.connect(hp); hp.connect(g); g.connect(out); n.start(t); n.stop(t + (len || 0.15) + 0.05); }
+  CLIMB.forEach((m, i) => { const t = t0 + i * step; leadNote(m, t, step * 0.85, 0.16); guitar(CLIMB_BASS[i] - 12 + 12, t, step * 0.9, 0.9);
+    if (i % 2 === 0) kick(t); else snare(t); });
+  guitar(41, end, hold, 1); leadNote(77, end, hold * 0.8, 0.16); kick(end); snare(end, 0.9);
+}
+
+let soundOn = false; try { soundOn = localStorage.getItem("puzzleSound") === "on"; } catch (e) {}
+let AC = null;
+function fanfare(soft) {                        // the victory tune: "climb", electro-punk; quieter and a bit slower after hints
+  if (!soundOn) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === "suspended") AC.resume();
+    renderClimb(AC, "punk", soft ? 0.17 : 0.14, soft ? 0.1 : 0.2);
+  } catch (e) {}
+}
+function soundButton(el) {
+  const draw = () => { el.textContent = soundOn ? "\u266A Sound: on" : "\u266A Sound: off"; };
+  el.onclick = () => { soundOn = !soundOn; try { localStorage.setItem("puzzleSound", soundOn ? "on" : "off"); } catch (e) {} draw(); if (soundOn) fanfare(false); };
+  draw();
+}
+
+// ---------------- built-in puzzles ----------------
+const BUILTIN = [
+  { type: "wio", title: "Wordle in One", rows: [{ guess: "mouse", answer: "solve" }, { guess: "katie", answer: "haiku" }, { guess: "souls", answer: "close" }],
+    poem: "Puzzles are unique, and when all are completed, they ___ ___ ___." },
+  { type: "xword", title: "Mini crossword: BEST in CLASS", grid: ["##gob", "#brae", "class", "audit", "bees#"],
+    across: { 1: "Big wad", 4: "Hill by a loch, that anagrams to an ursine animal", 5: "Pupil's location", 6: "Sit in on", 7: "Spell-offs" },
+    down: { 1: "Mark of inflation?", 2: "Desert haven", 3: "Top", 4: "Sad", 5: "Kin to a zin" } },
+  { type: "chain", title: "Word chain: take me out to the ballgame", words: ["pitch", "china", "nacho", "homer", "error"],
+    clues: ["Item tracked on a baseball scorecard", "Country that first hosted MLB games in 2008", "Game chip", "Ginormous fly", "Item tracked on a baseball scorecard"],
+    given: [], hint: 2 },
+];
+const $ = id => document.getElementById(id);
+let P = null, S = null, t0 = 0;
+function tiles(g, a) {
+  const out = Array(5).fill("b"), rest = {};
+  for (let i = 0; i < 5; i++) { if (g[i] === a[i]) out[i] = "g"; else rest[a[i]] = (rest[a[i]] || 0) + 1; }
+  for (let i = 0; i < 5; i++) if (out[i] === "b" && rest[g[i]] > 0) { out[i] = "y"; rest[g[i]]--; }
+  return out;
+}
+function status(t, cls) { $("status").className = "status " + (cls || ""); $("status").textContent = t; }
+function secs() { return Math.round((performance.now() - t0) / 1000); }
+function btns(list) { $("btns").innerHTML = ""; for (const [t, f] of list) { const b = document.createElement("button"); b.textContent = t; b.onclick = f; $("btns").appendChild(b); } }
+
+function load(p) {
+  P = JSON.parse(JSON.stringify(p)); t0 = performance.now(); status("");
+  $("ptitle").textContent = P.title || "";
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === P.type));
+  ({ wio: initWio, xword: initX, chain: initChain })[P.type]();
+}
+
+// ---------------- Wordle in One ----------------
+function initWio() {
+  S = { cur: 0, typed: P.rows.map(() => ""), solved: P.rows.map(() => false), wrong: -1 };
+  $("help").innerHTML = "Each row shows a guess and its colors. Exactly one word on the class list gives those colors.<br><b>Type all 5 letters of the answer, then press Enter to check.</b> The gold box shows which row you're answering; tap another row to switch.";
+  btns([["Reveal this row", () => { S.typed[S.cur] = P.rows[S.cur].answer; S.solved[S.cur] = true; S.revealed = true; nextRow(); drawWio(); }], ["Clear", () => { S.typed[S.cur] = ""; drawWio(); }]]);
+  drawWio();
+}
+function drawWio() {
+  let h = "";
+  P.rows.forEach((r, k) => {
+    const c = tiles(r.guess, r.answer);
+    h += `<div class="wrow"><span class="wnum">${k + 1}.</span><div class="tiles">${[...r.guess].map((ch, i) => `<div class="t t${c[i]}">${ch}</div>`).join("")}</div><span>&rarr;</span>`;
+    const tp = S.typed[k].padEnd(5);
+    h += `<div class="ans ${k === S.cur && !S.solved[k] ? "active" : ""} ${S.solved[k] ? "solved" : ""} ${S.wrong === k ? "wrong" : ""}" data-k="${k}">${[...tp].map(ch => `<div>${ch.trim()}</div>`).join("")}</div>${k === S.cur && !S.solved[k] && S.typed[k].length === 5 ? '<span class="hint">&larr; Enter</span>' : ""}</div>`;
+  });
+  if (P.poem) { let n = 0; h += `<div class="poem">${P.poem.replace(/___/g, () => { const k = n++; return `<b>${S.solved[k] ? P.rows[k].answer.toUpperCase() : "&nbsp;"}</b>`; })}</div>`; }
+  $("area").innerHTML = h;
+  document.querySelectorAll(".ans").forEach(el => el.onclick = () => { S.cur = +el.dataset.k; S.wrong = -1; drawWio(); });
+}
+function nextRow() { const k = S.solved.findIndex(x => !x); if (k >= 0) S.cur = k; else { status(`All solved in ${secs()} s${S.revealed ? " (with reveals)" : ""}!`, "ok"); if (!S.played) { S.played = true; fanfare(!!S.revealed); } } }
+function keyWio(k) {
+  if (S.solved[S.cur]) return;
+  if (k === "back") S.typed[S.cur] = S.typed[S.cur].slice(0, -1);
+  else if (k === "enter") {
+    if (S.typed[S.cur].length < 5) return;
+    if (S.typed[S.cur] === P.rows[S.cur].answer) { S.solved[S.cur] = true; S.wrong = -1; status("Yes!", "ok"); nextRow(); }
+    else { S.wrong = S.cur; status("Not that one: those letters would give different colors.", "bad"); }
+  } else if (S.typed[S.cur].length < 5) { S.typed[S.cur] += k; S.wrong = -1; }
+  drawWio();
+}
+
+// ---------------- mini crossword ----------------
+function initX() {
+  const G = P.grid, R = G.length, C = G[0].length; const num = {}; let n = 0; const ac = [], dn = [];
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    if (G[r][c] === "#") continue;
+    const a = (c === 0 || G[r][c - 1] === "#") && c + 1 < C && G[r][c + 1] !== "#";
+    const d = (r === 0 || G[r - 1][c] === "#") && r + 1 < R && G[r + 1][c] !== "#";
+    if (a || d) { n++; num[r + "," + c] = n;
+      if (a) { const cells = []; for (let k = c; k < C && G[r][k] !== "#"; k++) cells.push([r, k]); ac.push({ n, cells, clue: P.across[n] || "" }); }
+      if (d) { const cells = []; for (let k = r; k < R && G[k][c] !== "#"; k++) cells.push([k, c]); dn.push({ n, cells, clue: P.down[n] || "" }); } }
+  }
+  S = { R, C, num, ac, dn, fill: {}, dir: "a", cur: null, wrong: new Set(), rev: new Set() };
+  const first = ac[0].cells[0]; S.cur = first;
+  $("help").innerHTML = "Tap a square to select it; tap it again to switch between across and down. Type to fill; Backspace erases.";
+  btns([["Check", () => { S.wrong = new Set(Object.keys(S.fill).filter(k => S.fill[k] !== G[+k.split(",")[0]][+k.split(",")[1]])); doneX(); drawX(); }],
+        ["Reveal square", () => { const k = S.cur.join(","); S.fill[k] = G[S.cur[0]][S.cur[1]]; S.rev.add(k); S.wrong.delete(k); doneX(); drawX(); }],
+        ["Reveal all", () => { for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (G[r][c] !== "#") { const k = r + "," + c; if (S.fill[k] !== G[r][c]) S.rev.add(k); S.fill[k] = G[r][c]; } S.wrong.clear(); doneX(); drawX(); }],
+        ["Clear", () => { S.fill = {}; S.wrong.clear(); S.rev.clear(); status(""); drawX(); }]]);
+  drawX();
+}
+function wordAt(cell, dir) { const L = dir === "a" ? S.ac : S.dn; return L.find(w => w.cells.some(c => c[0] === cell[0] && c[1] === cell[1])); }
+function drawX() {
+  const G = P.grid, w = wordAt(S.cur, S.dir) || wordAt(S.cur, S.dir === "a" ? "d" : "a");
+  if (!wordAt(S.cur, S.dir)) S.dir = S.dir === "a" ? "d" : "a";
+  const inw = new Set(w.cells.map(c => c.join(",")));
+  let h = `<div class="clue"><b>${w.n}${S.dir === "a" ? "A" : "D"}</b> &nbsp;${w.clue}</div><div class="xgrid" style="grid-template-columns: repeat(${S.C}, var(--sq))">`;
+  for (let r = 0; r < S.R; r++) for (let c = 0; c < S.C; c++) {
+    const k = r + "," + c;
+    if (G[r][c] === "#") { h += `<div class="xc blk"></div>`; continue; }
+    const cls = (S.cur[0] === r && S.cur[1] === c ? "cur" : inw.has(k) ? "inword" : "") + (S.wrong.has(k) ? " wrongl" : "") + (S.rev.has(k) ? " rev" : "");
+    h += `<div class="xc ${cls}" data-k="${k}">${S.num[k] ? `<span class="n">${S.num[k]}</span>` : ""}${S.fill[k] || ""}</div>`;
+  }
+  h += `</div><div class="clues"><div><h4>Across</h4>${S.ac.map(x => `<div class="c ${S.dir === "a" && x === w ? "on" : ""}" data-d="a" data-n="${x.n}"><b>${x.n}</b> ${x.clue}</div>`).join("")}</div>`;
+  h += `<div><h4>Down</h4>${S.dn.map(x => `<div class="c ${S.dir === "d" && x === w ? "on" : ""}" data-d="d" data-n="${x.n}"><b>${x.n}</b> ${x.clue}</div>`).join("")}</div></div>`;
+  $("area").innerHTML = h;
+  document.querySelectorAll(".xc[data-k]").forEach(el => el.onclick = () => { const p = el.dataset.k.split(",").map(Number);
+    if (p[0] === S.cur[0] && p[1] === S.cur[1]) S.dir = S.dir === "a" ? "d" : "a"; S.cur = p; drawX(); });
+  document.querySelectorAll(".clues .c").forEach(el => el.onclick = () => { S.dir = el.dataset.d; const L = S.dir === "a" ? S.ac : S.dn; S.cur = L.find(x => x.n === +el.dataset.n).cells[0]; drawX(); });
+}
+function doneX() {
+  const G = P.grid; let all = true;
+  for (let r = 0; r < S.R; r++) for (let c = 0; c < S.C; c++) if (G[r][c] !== "#" && S.fill[r + "," + c] !== G[r][c]) all = false;
+  if (all) { status(`Solved in ${secs()} s${S.rev.size ? " (with reveals)" : ""}!`, "ok"); if (!S.played) { S.played = true; fanfare(S.rev.size > 0); } }
+}
+function keyX(k) {
+  const w = wordAt(S.cur, S.dir), i = w.cells.findIndex(c => c[0] === S.cur[0] && c[1] === S.cur[1]), key = S.cur.join(",");
+  if (k === "back") { if (S.fill[key]) delete S.fill[key]; else if (i > 0) { S.cur = w.cells[i - 1]; delete S.fill[S.cur.join(",")]; } }
+  else if (k === "enter") { const L = S.dir === "a" ? S.ac : S.dn, j = L.indexOf(w); S.cur = L[(j + 1) % L.length].cells[0]; }
+  else if (k.startsWith("arrow")) { const d = { arrowleft: [0, -1], arrowright: [0, 1], arrowup: [-1, 0], arrowdown: [1, 0] }[k];
+    S.dir = d[0] ? "d" : "a"; let r = S.cur[0] + d[0], c = S.cur[1] + d[1];
+    while (r >= 0 && r < S.R && c >= 0 && c < S.C && P.grid[r][c] === "#") { r += d[0]; c += d[1]; }
+    if (r >= 0 && r < S.R && c >= 0 && c < S.C) S.cur = [r, c]; }
+  else { S.fill[key] = k; S.wrong.delete(key); S.rev.delete(key); if (i < w.cells.length - 1) S.cur = w.cells[i + 1]; doneX(); }
+  drawX();
+}
+
+// ---------------- word chain ----------------
+function initChain() {
+  const N = P.words.length, L = 5 + 3 * (N - 1);
+  S = { N, L, fill: Array(L).fill(""), given: new Set(), cur: 0, wrong: new Set(), rev: new Set(), word: 0 };
+  const seq = P.words[0] + P.words.slice(1).map(w => w.slice(2)).join("");
+  S.seq = seq;
+  for (const k of P.given || []) for (let i = 0; i < 5; i++) { S.fill[3 * k + i] = seq[3 * k + i]; S.given.add(3 * k + i); }
+  S.cur = [...Array(L).keys()].find(i => !S.given.has(i)) ?? 0; S.word = Math.min(N - 1, Math.floor(S.cur / 3));
+  $("help").innerHTML = "Each word's last two letters start the next word (shaded squares are shared). Tap a square, then type.";
+  const b = [["Check", () => { S.wrong = new Set(S.fill.map((c, i) => c && c !== seq[i] ? i : -1).filter(i => i >= 0)); doneC(); drawC(); }]];
+  if (P.hint !== undefined) b.push(["Gimme one hint", () => { const k = P.hint; for (let i = 0; i < 5; i++) { const j = 3 * k + i; if (S.fill[j] !== seq[j]) S.rev.add(j); S.fill[j] = seq[j]; } doneC(); drawC(); }]);
+  b.push(["Reveal word", () => { for (let i = 0; i < 5; i++) { const j = 3 * S.word + i; if (S.fill[j] !== seq[j]) S.rev.add(j); S.fill[j] = seq[j]; } doneC(); drawC(); }]);
+  b.push(["Clear", () => { S.fill = S.fill.map((c, i) => S.given.has(i) ? c : ""); S.wrong.clear(); S.rev.clear(); status(""); drawC(); }]);
+  btns(b); drawC();
+}
+function drawC() {
+  let h = `<div class="clue"><b>${S.word + 1}.</b> &nbsp;${P.clues[S.word] || ""}</div><div class="chain">`;
+  for (let k = 0; k < S.N; k++) {
+    h += `<div class="crow"><span class="lab">${k + 1}</span>${'<span class="sp"></span>'.repeat(3 * k)}`;
+    for (let i = 0; i < 5; i++) {
+      const j = 3 * k + i, sh = (k > 0 && i < 2) || (k < S.N - 1 && i > 2);
+      const cls = (j === S.cur && k === S.word ? "cur" : k === S.word ? "inword" : sh ? "sh" : "") + (S.given.has(j) ? " given" : "") + (S.wrong.has(j) ? " wrongl" : "") + (S.rev.has(j) ? " rev" : "");
+      h += `<div class="cc ${cls}" data-j="${j}" data-k="${k}">${S.fill[j]}</div>`;
+    }
+    h += `</div>`;
+  }
+  h += `</div><div class="clues" style="grid-template-columns:1fr">${P.clues.map((c, k) => `<div class="c ${k === S.word ? "on" : ""}" data-k="${k}"><b>${k + 1}</b> ${c}</div>`).join("")}</div>`;
+  $("area").innerHTML = h;
+  document.querySelectorAll(".cc").forEach(el => el.onclick = () => { S.cur = +el.dataset.j; S.word = +el.dataset.k; drawC(); });
+  document.querySelectorAll(".clues .c").forEach(el => el.onclick = () => { S.word = +el.dataset.k; S.cur = 3 * S.word; drawC(); });
+}
+function doneC() { if (S.fill.every((c, i) => c === S.seq[i])) { status(`Solved in ${secs()} s${S.rev.size ? " (with hints or reveals)" : ""}!`, "ok"); if (!S.played) { S.played = true; fanfare(S.rev.size > 0); } } }
+function keyC(k) {
+  const lo = 3 * S.word, hi = lo + 4;
+  if (k === "back") { if (S.fill[S.cur] && !S.given.has(S.cur)) S.fill[S.cur] = ""; else if (S.cur > lo) { S.cur--; if (!S.given.has(S.cur)) S.fill[S.cur] = ""; } }
+  else if (k === "enter" || k === "arrowdown") { S.word = (S.word + 1) % S.N; S.cur = 3 * S.word; }
+  else if (k === "arrowup") { S.word = (S.word + S.N - 1) % S.N; S.cur = 3 * S.word; }
+  else if (k === "arrowleft") { if (S.cur > lo) S.cur--; }
+  else if (k === "arrowright") { if (S.cur < hi) S.cur++; }
+  else { if (!S.given.has(S.cur)) { S.fill[S.cur] = k; S.wrong.delete(S.cur); S.rev.delete(S.cur); } if (S.cur < hi) S.cur++; doneC(); }
+  drawC();
+}
+
+// ---------------- keys: physical and on-screen ----------------
+function key(k) { if (!P) return; ({ wio: keyWio, xword: keyX, chain: keyC })[P.type](k); }
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (/^[a-z]$/.test(k)) key(k); else if (k === "backspace") key("back"); else if (k === "enter") key("enter");
+  else if (k.startsWith("arrow")) key(k); else return;
+  e.preventDefault();
+});
+$("kb").innerHTML = ["qwertyuiop", "asdfghjkl", "+zxcvbnm-"].map(r => `<div class="r">${[...r].map(c => c === "+" ? `<button class="wide" data-k="enter">Enter</button>` : c === "-" ? `<button class="wide" data-k="back">&#9003;</button>` : `<button data-k="${c}">${c.toUpperCase()}</button>`).join("")}</div>`).join("");
+$("kb").addEventListener("click", e => { const b = e.target.closest("button"); if (b) key(b.dataset.k); });
+
+// ---------------- tabs, loading, sharing ----------------
+$("tabs").innerHTML = BUILTIN.map((p, i) => `<button data-t="${p.type}" data-i="${i}">${{ wio: "Wordle in One", xword: "Mini crossword", chain: "Word chain" }[p.type]}</button>`).join("");
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => load(BUILTIN[+b.dataset.i]));
+function enc(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function dec(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(decodeURIComponent(escape(atob(s)))); }
+function validate(p) {
+  if (!p || !["wio", "xword", "chain"].includes(p.type)) throw "type must be wio, xword or chain";
+  if (p.type === "wio" && !(p.rows || []).every(r => /^[a-z]{5}$/.test(r.guess) && /^[a-z]{5}$/.test(r.answer))) throw "each row needs a 5-letter guess and answer";
+  if (p.type === "xword" && !(Array.isArray(p.grid) && p.grid.every(r => /^[a-z#]+$/.test(r) && r.length === p.grid[0].length))) throw "grid must be rows of letters and #";
+  if (p.type === "chain" && !(p.words || []).every((w, i, a) => /^[a-z]{5}$/.test(w) && (i === 0 || a[i - 1].slice(3) === w.slice(0, 2)))) throw "each word's last two letters must start the next";
+  return p;
+}
+$("load").onclick = () => { try { load(validate(JSON.parse($("json").value))); status("Loaded.", "ok"); } catch (e) { status("Could not load: " + e, "bad"); } };
+$("showjson").onclick = () => { $("json").value = JSON.stringify(P, null, 1); };
+$("share").onclick = () => { const url = location.href.split("#")[0] + "#p=" + enc(P); navigator.clipboard.writeText(url).then(() => status("Link copied.", "ok"), () => { $("json").value = url; status("Copy the link from the box.", "ok"); }); };
+const m = location.hash.match(/#p=([\w-]+)/);
+const mt = location.hash.match(/#t=(wio|xword|chain)/);
+let start = mt ? BUILTIN.find(p => p.type === mt[1]) : BUILTIN[0]; if (m) { try { start = validate(dec(m[1])); } catch (e) { status("That link's puzzle could not be read.", "bad"); } }
+soundButton($("snd"));
+load(start);
+window.addEventListener("hashchange", () => { const t = location.hash.match(/#t=(wio|xword|chain)/), q = location.hash.match(/#p=([\w-]+)/);
+  if (q) { try { load(validate(dec(q[1]))); } catch (e) { status("That link's puzzle could not be read.", "bad"); } } else if (t) load(BUILTIN.find(p => p.type === t[1])); });
+</script>
+</body>
+</html>

@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7to5 and 12set (play test)</title>
+<style>
+:root { --sq: min(58px, 13.5vw); --tile: calc(var(--sq) * 0.76); --ink: #222; --muted: #666; --cream: #fbf3dc; --plain: #efe6d2;
+        --lb: #a9d3f0; --db: #1f5fa8; --lr: #f4b3b3; --dr: #b3202c; }
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); margin: 0; background: #fff;
+       -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+main { max-width: 640px; margin: 0 auto; padding: 12px 14px 40px; }
+h1 { font-size: 1.25rem; margin: 4px 0 2px; }
+.sub { color: var(--muted); font-size: .9rem; margin-bottom: 10px; }
+.bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+button { font: inherit; font-size: .95rem; padding: 7px 12px; border-radius: 8px; border: 1px solid #bbb; background: #f6f6f6; cursor: pointer; }
+button.primary { background: #1f5fa8; color: #fff; border-color: #1f5fa8; }
+button:disabled { opacity: .45; cursor: default; }
+.rowwrap { display: flex; align-items: center; gap: 10px; margin: 8px 0 18px; padding: 4px; border-radius: 10px; border: 2px solid transparent; }
+.rowwrap.active { border-color: #c9b458; }
+.squares { display: flex; gap: 5px; }
+.sq { position: relative; width: var(--sq); height: var(--sq); border: 1px solid #8a7f6a; background: var(--plain); border-radius: 4px;
+      display: flex; align-items: center; justify-content: center; }
+.sq.sel { outline: 3px solid #c9b458; outline-offset: 1px; }
+.sq .lab { font-size: .75rem; font-weight: 600; }
+.sq.L2 { background: var(--lb); } .sq.L3 { background: var(--db); color: #fff; }
+.sq.W2 { background: var(--lr); } .sq.W3 { background: var(--dr); color: #fff; }
+.dots { position: absolute; left: 0; right: 0; bottom: -11px; height: 8px; display: flex; justify-content: center; align-items: center; gap: 7px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: #000; display: block; position: relative; z-index: 1; }
+.dots.line::before { content: ""; position: absolute; height: 2px; background: #000; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.dots.line.n2::before { width: 13px; } .dots.line.n3::before { width: 26px; }
+.tile { width: var(--tile); height: var(--tile); background: var(--cream); border: 1.5px solid #6b5b3a; border-radius: 6px;
+        position: relative; display: flex; align-items: center; justify-content: center; font-weight: 700;
+        font-size: calc(var(--tile) * 0.5); color: #000; cursor: grab; box-shadow: 0 1px 0 #b9a77e; touch-action: none; }
+.tile .v { position: absolute; right: 3px; bottom: 1px; font-size: calc(var(--tile) * 0.2); font-weight: 600; }
+.tile.blank { color: #999; }
+.tile.blank.empty::after { content: "blank"; font-size: calc(var(--tile) * 0.2); color: #888; font-weight: 500; }
+.tile.ghost { position: fixed; pointer-events: none; z-index: 50; opacity: .9; transform: scale(1.08); }
+.rowscore { min-width: 92px; font-size: .95rem; }
+.ok { color: #2e7d32; font-weight: 600; } .bad { color: #b00020; }
+.rack { display: flex; flex-wrap: wrap; gap: 6px; min-height: calc(var(--tile) + 14px); padding: 6px; background: #f3efe4; border-radius: 10px; margin: 6px 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .8rem; color: var(--muted); margin: 6px 0 12px; align-items: center; }
+.legend .sq { --sq: 30px; } .legend .sq .lab { font-size: .6rem; }
+.legend .dots { bottom: -10px; gap: 7px; } .legend .dots i { width: 5px; height: 5px; } .legend .dots.line::before { height: 1.5px; }
+.legend .dots.line.n2::before { width: 12px; } .legend .dots.line.n3::before { width: 24px; }
+.legend { row-gap: 18px; }
+.lg { display: flex; align-items: center; gap: 5px; margin-bottom: 6px; }
+.panel { border: 1px solid #ddd; border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: .92rem; }
+.alpha { background: #fff8e1; border-color: #e6d28a; }
+.result { background: #f1f7f1; border-color: #a9cfa9; }
+.result .big { font-size: 1.3rem; font-weight: 700; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.picker { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; z-index: 60; }
+.picker > div { background: #fff; border-radius: 12px; padding: 14px; max-width: 360px; }
+.picker .keys { display: grid; grid-template-columns: repeat(7, 40px); gap: 6px; margin-top: 8px; }
+.picker .keys button { padding: 6px 0; font-weight: 700; }
+details summary { cursor: pointer; font-weight: 600; }
+label { display: block; margin: 4px 0; }
+.hint { font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tile puzzles: 7to5 and 12set</h1>
+  <div class="hint" style="margin-bottom:6px">More puzzles: <a href="index.html#t=wio">Wordle in One</a> &middot; <a href="index.html#t=xword">Mini crossword</a> &middot; <a href="index.html#t=chain">Word chain</a></div>
+  <div class="bar" id="modes"><button id="snd" style="margin-left:auto;order:2"></button><button data-m="725">7to5: a quick warm-up</button><button data-m="12set">12set: the bigger deal</button></div>
+  <div class="sub" id="subtitle"></div>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="bar">
+    <b id="pnum">Puzzle 1</b>
+    <button id="prev">&larr;</button><button id="next">New puzzle &rarr;</button>
+    <span class="hint" id="status"></span>
+  </div>
+  <div class="panel alpha" id="alpha" style="display:none"></div>
+
+  <div id="rows"></div>
+  <div class="rack" id="rack"></div>
+  <div class="bar">
+    <button id="shuffle">Shuffle</button>
+    <button id="recall">Recall all</button>
+    <button id="submit" class="primary" disabled>Submit</button>
+    <button id="giveup">Show best</button>
+  </div>
+  <div class="hint">Tap a tile to place it (or drag it to a square); tap a placed tile to take it back. On a keyboard, just type: letters fill the gold row, Backspace takes one back, Enter or &darr; switches rows, Space shuffles, and <b>?</b> then a letter places the blank. A blank is worth 0 and can be any letter.</div>
+
+  <div class="panel result" id="result" style="display:none"></div>
+
+  <details class="panel">
+    <summary>Rules to compare (play-test settings)</summary>
+    <label>Letter values:
+      <select id="optValues"><option value="ours">Ours: 1 E S A R O L T I N D, 2 U C P M, 3 H Y G B, 5 K F W V, 7 Z X J Q</option><option value="scrabble">Scrabble values</option></select></label>
+    <label>Extra tiles (12set only; 7to5 always has one blank): <select id="optExtra"><option value="blank+letter">one blank + one letter</option><option value="two blanks">two blanks</option></select></label>
+    <label><input type="checkbox" id="optWord" checked> Word-bonus squares (2W, 3W)</label>
+    <label><input type="checkbox" id="optCommon"> Best answer must use common words</label>
+    <label><input type="checkbox" id="optStart"> Alpha testing: show the two starting words</label>
+    <button id="apply">Apply (deals this puzzle number again)</button>
+    <div class="hint" style="margin-top:6px">The same puzzle number with the same settings always gives the same puzzle, so testers can compare notes.</div>
+  </details>
+
+  <details class="panel">
+    <summary>Play your own puzzle, or share one</summary>
+    <div class="hint">Paste a puzzle and press Load, for example<br><span class="mono">{"type": "7to5", "tiles": "thir?ee", "board": ["1", "1", "2L", "1", "1"]}</span><br>
+      or <span class="mono">{"type": "12set", "tiles": "colonyahoo?i", "boards": [["3L","1","1","1","1"], ["1","3L","1","1","3W"]]}</span><br>
+      Tiles are letters, with ? for a blank. Squares are 1, 2L, 3L (letter bonus) or 2W, 3W (word bonus). The page works out the best answer itself.</div>
+    <textarea id="json" style="width:100%;height:80px;font-family:ui-monospace,Menlo,monospace;font-size:.8rem"></textarea>
+    <div class="bar"><button id="loadp">Load</button><button id="sharep">Share link</button></div>
+  </details>
+
+  <details class="panel">
+    <summary>Play-test log</summary>
+    <div class="hint">Records what you did (taps, drags, typing, shuffles, time) for each puzzle, on this device only. Please send it to the organizer.</div>
+    <div class="bar"><button id="copylog">Copy log</button><button id="dllog">Download log</button><span class="hint" id="logn"></span></div>
+  </details>
+</main>
+<div class="picker" id="picker"><div><b>Which letter is this blank?</b> <span class="hint">(it scores 0)</span><div class="keys" id="keys"></div>
+  <div style="margin-top:10px"><button id="pickcancel">Cancel</button></div></div></div>
+
+<script>
+/*CORE-START*/
+const WORDS = "aahed aargh abaci aback abaft abase abash abate abbey abbot abeam abets abhor abide abler abode aboil abort about above abuse abuts abuzz abysm abyss ached aches achoo acids acing acmes acorn acres acrid acted actin actor acute adage adapt added adder addle adept adieu adios adman admen admit adobe adopt adore adorn adult adzes aegis aeons aerie affix afire afoot afore afoul after again agape agate agave agent aggie agile aging aglow agony agora agree ahead ahold aided aider aides ailed aimed aimer aioli aired airer aisle aitch alack alarm album alder aleph alert alfas algae alias alibi alien align alike aline alive allay alley allot allow alloy aloft aloha alone along aloof aloud alpha altar alter altos amass amaze amber amble amend amigo amino amiss amity among ample amply ampul amuck amuse angel anger angle angry angst anime anion anise ankle annal annex annoy annul anode anole anted antic antsy anvil aorta apace apart aphid apian aping apish apnea apple apply apres apron aptly arbor arced ardor arena argon argue arias arise armed armor aroma arose array arrow arson artsy ascot ashen ashes aside asked asker askew aspen assay asses asset aster astir atilt atlas atoll atoms atone attic audio audit auger aught aunts aunty aural auras auric autos avail avast avert avian avoid avows await awake award aware awash awful awing awoke axial axing axiom axles axman axmen azure babka backs bacon badge badly bagel baggy bails baits baked baker bakes baled bales balks balls balms balmy balsa banal bands bangs banjo banks barbs bared barfs barge barks barns baron basal based bases basic basil basin basis basks basso baste batch bated bathe baths batik baton batty bawdy bawls bayed bayou beach beads beady beaks beams beans beard bears beast beats beaus beaut bedew beech beefy beeps beets befit befog began begat beget begin begot begun beige being belay belch belie belle bells belly below belts bench bends beret berry berth beset besot bests betas bevel bezel bible bided bides bidet bigly bigot biked biker bikes bilge bills bimbo binds binge bingo biome biped birch birds birth bison bites bitsy bitty blabs black blade blahs blame bland blank blare blase blast blaze bleak blear bleat bleed bleep blend bless blimp blind blink bliss blitz bloat blobs block bloke blond blood bloom bloop blots blown blows bluer blues bluff blunt blurb blurs blurt blush board boars boast boats bocce boded bodes bogey boggy bogus boils boing bolts bolus bombs bonds boned bones boney bongo bongs bonks bonus booed books booms boost booth boots booty booze boozy borax bored borer bores boric borne boron bosom boson bossy bosun botch bough bound bowed bowel bowls boxed boxer boxes brace bract brags braid brail brain brake brand brash brass brats brava brave bravo brawl brawn brays braze bread break breed brews briar bribe brick bride brief brine bring brink briny brisk broad broil broke brood brook broom broth brown brows bruin brunt brush brute bucko bucks buddy budge buffs buggy bugle build built bulbs bulge bulks bulky bulls bully bumps bumpy bunch bundt bunks bunny bunts buoys burly burns burnt burps burro burrs burst buses bushy busts butte buxom buyer bylaw bytes byway cabal cabby cabin cable cacao cache cacti caddy cadet cadre cafes caged cages cagey cairn caked cakes cakey calfs calla calls calms calve camel cameo camps campy canal candy canes canid canny canoe canon caped caper capes carat carbs cards cared cares caret cargo carny carob carol carom carry carve cased cases casks caste casts catch cater catty caulk cause caved caver caves cavil cawed cease cedar ceded celeb cello cells cense cents chads chafe chain chair chalk champ chant chaos chaps chard charm charr chars chart chase chasm chats cheap cheat check cheek cheep cheer chefs chemo chess chest chews chewy chick chide chief child chili chill chime chimp china chino chins chips chirp chive chock choir choke chomp chops chord chore chose chuck chugs chump chums chunk churl churn chute cider cigar cilia cinch circa cited cites civet civic civil clack claim clamp clams clang clank clans claps clash clasp class claws clean clear cleat clefs cleft clerk click cliff climb cling clink clips cloak clock clogs clomp clone clonk close cloth clots cloud clout clove clown clubs cluck clued clues clump clung clunk coach coals coast coats cobra cocky cocoa codas coded coder codes coeds coifs coils coins colas colds colic colon color colts comas combo combs comes comet comfy comic comma comps condo cones conga congo conic conks cooed cooks cools coops coopt coped copes copse coral cords cored cores corgi corks corky corny corps costs couch cough could count coupe court couth coven cover coves covet cowed cower cowls coxed coxes coyly cozen crabs crack craft crags cramp crams crane crank craps crash crass crate crave crawl craze crazy creak cream credo creed creek creep creme crepe crept cress crest crews cribs crick cried crier cries crime crimp crisp croak crock crocs crone crony crook croon crops cross crowd crown crows crude cruel cruet crumb crush crust crypt cubby cubed cubes cubic cubit cuffs cuing cukes culls cults cumin curbs curds cured curer cures curio curls curly curry curse curve curvy cusps cuter cutie cutup cycle cynic cysts czars daddy daffy daily dairy daisy dales dally dames damns dance dandy dared dares darns darts dated dates datum daube daubs daunt dawns dazed dazes deals dealt deans deary death debts debug debut decaf decal decay decks decor decoy decry deeds deems defat defer defog deice deify deign deism deist deity delay delta delve demon demos demur denim dense dents depot depth derby desks deter detox deuce devil dewed dials diary diced dicer dices dicey digit dildo dimes dimly dinar dined diner dines dinge dingo dings dingy dinks dinky dints diode dippy dirge dirty disco discs disks ditch ditsy ditto ditty ditzy divan divas dived diver dives divot divvy dizzy docks dodge dodgy doers doffs doggy dogma doily doing dojos dolce doled doles dolls dolly dolor dolts domed domes donor donut dooms doors doozy doped dopey dorks dorky dorms doted dotes dotty doubt dough douse doves dowdy dowel downs downy dowry dowse dozed dozen dozer dozes drabs draft drags drain drake drama drams drank drape drawl drawn draws dread dream dregs dress dribs dried drier dries drift drill drily drink drips drive droll drone drool droop drops dross drove drown drugs druid drums drunk dryer dryly duals ducat ducks ducts dudes duels duets dully dummy dumps dumpy dunce dunes dunks duped dupes dusky dusts dusty duvet dwarf dweeb dwell dwelt dying eager eagle early earns earth eased easel eases eaten eaves ebbed ebony echos eclat edema edged edger edges edict edify edits educe eerie egged egret eider eight eject eking eland elate elbow elder elect elegy elfin elide elite elope elude elver elves ember emcee emend emery emits emote empty enact ended endow endue enema enemy enjoy ennui enoki ensue enter entry enure envoy epees epics epoch epoxy equal equip erase erect ergot erode erred error erupt essay ester ether ethic ethos ethyl etude euros evade event evert every evict evils evoke exact exalt exams excel execs exert exile exist exits expat expel expos extol extra exude exult fable faced faces facet facts faded fades fails faint fairs fairy faith faked faker fakes fakir falls false famed fancy fangs fanny farad farce farms farts fasts fatal fated fates fatwa fault fauna fauns faves favor fawns faxed faxes fazed fazes fears feast feats fecal feces feeds feels feign feint fells felon femme femur fence fends feral ferry fetal fetch fetid fetus feuds fever fewer fiats fiber ficus field fiend fiery fifer fifes fifth fifty fight filch filed files filet fills filly films filmy filth final finch finds fined finer fines finks fired fires firms first fishy fists fiver fives fixed fixer fixes fizzy fjord flack flags flail flair flake flaky flame flank flaps flare flash flask flats flaws fleas fleck flees fleet flesh flick flier flies fling flint flips flirt flits float flock flogs flood floor flops flora floss flour flout flown flows flubs flues fluff fluid fluke fluky flume flung flunk flush flute flyby flyer foals foams foamy focal focus fogey foggy foils foist folds folio folks folky folly fondu fonts foods fools foots foray force fords forge forgo forks forms forte forth forts forty forum fouls found fount fovea fowls foxed foxes foyer frail frame franc frank frats fraud frays freak freed freer frees fresh frets friar fried frier fries frill frisk frits fritz frizz frock frogs frond front frosh frost froth frown froze fruit frump fryer fudge fuels fully fumed fumes funds fungi funky funny furls furor furry fused fuses fussy futon fuzed fuzes fuzzy gabby gable gaffe gaged gaily gains gaits galas gales galls galop gamed gamer games gamey gamma gamut gangs ganja gaped gapes garth gases gasps gassy gated gates gator gaudy gauge gaunt gauss gauze gauzy gavel gawks gawky gazed gazes gears gecko geeks geeky geese genes genie genre gents genus geode germs germy getup ghost ghoul giant gibed gibes giddy gifts gilds gills gimme girls girly girth given giver gives gizmo glade gland glare glass glaze gleam glean glide glint glitz gloam gloat globe globs gloms gloom glory gloss glove glows glued glues gluey glugs gluon glyph gnarl gnash gnats gnaws gnome goads goals goats godly gofer going golds golem golfs golly gonad goner gongs gonzo goods goody gooey goofs goofy goopy goose gored gores gorge gorse gouge gourd gowns grabs grace grade grads graft grail grain grams grand grant grape graph grasp grass grate grave gravy grays graze great greed green greet greys grids grief grift grill grime grimy grind grins gripe grips grist grits groan groin groom grope gross group grout grove growl grown grows grubs gruel gruff grump grunt guano guard guava guess guest guide guild guile guilt gulag gulch gulfs gulls gully gulps gumbo gummy gunky guppy gurus gusto gusts gusty gutsy gyros habit hacks haiku hails hairs hairy haled hales halls halos halts halve hammy hands handy hangs hanky haply happy hardy harem hares harks harms harps harpy harry harsh haste hasty hatch hated hater hates hauls haunt haute haven haves havoc hawed hawks hawse hazed hazel hazes heads heady heals heaps heard hears heart heath heats heave heavy hedge heeds heels hefts hefty heirs heist helix hello helms helps hence henna henry herbs herby herds heron heros hertz hewed hexed hexes hides highs hiked hiker hikes hills hilly hilts hinds hinge hinny hints hippo hippy hired hirer hires hissy hitch hives hoard hoary hobby hocks hocus hogan hoick hoist hokey hokum holds holes holey holly homed homer homes homey honda honed hones honey honks honor hooch hoods hooey hoofs hooks hoops hoots hoped hopes hoppy horde horns horny horse hosed hoses hosts hotel hotly hound hours house hovel hover howdy howls hubby huffs huffy huger hulks hulls human humid humor humph humps humpy humus hunch hunks hunky hunts hurls hurry hurts husks husky hutch hydra hydro hyena hymen hymns hyped hyper hypes hypos iambs ichor icier icily icing icons ideal ideas idiom idiot idled idler idles idols idyll idyls igloo ileum iliac ilium iller image imago imams imbed imbue impel imply inane inapt incur incus index indie inept inert infer ingot inked inker inlay inlet inner input inset inter intro inure ionic iotas irate iring irked irons irony isles islet issue itchy items ivied ivies ivory jacks jaded jaggy jails jambs jammy japed japes jaunt jazzy jeans jeeps jeers jells jelly jenny jerks jerky jests jetes jetty jewel jibed jibes jiffy jihad jilts jimmy jinks jived jives jocks joeys johns joins joint joist joked joker jokes jokey jolly jolts jones joule joust jowls jowly judge juice juicy jujus juked jukes julep jumbo jumps jumpy junks junky junta juror kabob kappa kaput karat karma kayak kazoo kebab keels keens keeps kefir kempt kendo keyed khaki kicks kiddo kills kilns kilos kilts kinds kings kinks kinky kiosk kites kitty kiwis klutz knack knave knead kneed kneel knees knell knelt knife knits knobs knock knoll knots known knows knurl koala konks kooky krill kudos kudzu kugel label labor laced laces lacks laden ladle lager lairs laity lakes lamas lambs lamer lamps lanai lance lands lanes lanky lapel lapse larch large largo larks larva lased laser lases lasso lasts latch later latex lathe latke latte lauds laugh lawns laxer laxly layer layup lazed lazes leach leads leafs leafy leaks leaky leans leant leaps leapt learn leary lease leash least leave ledge leech leeks leers lefty legal leggy legit lemma lemon lemur lends lento letch letup levee level lever liars libel licit licks lidar liege liens lifer lifts liger light liked liken liker likes lilac lilts limbo limbs limes limit limos limps lined linen liner lines lingo links linty lions lipid lippy lisps lists liter lithe lived liven liver lives livid llama loads loafs loamy loans loath lobby lobes local locks locus lodge lofts lofty logic logos loins lolls loner longs looks looms loons loony loops loopy loose loots loped lopes lords loris loser loses lossy lotto lotus loupe louse lousy loved lover loves lowed lower lowly loyal lucid lucky luged luges lulls lumen lumps lumpy lunar lunch lunge lungs lurch lured lures lurid lurks lusts lusty lutes lying lymph lynch lyric macaw maced maces macho macro madam madly mafia mages magic magma maids mails maims maize major maker makes males malls malty mamba mambo mamma maned manes mange mango mangy mania manic manly manor maple march mares marks marry marsh maser masks mason masts match mated mates matey matte matzo mauls mauve maven maxes maxim maxis maybe mayor mazes meals mealy means meant meats meaty mecca medal media medic meets melds melee melon melts memos mends menus meows mercy merge merit merry mesas messy metal meted meter metro mewed mewls mezzo micro midge midis midst miffs might miked mikes miler miles milks milky mills mimed mimes mimic mince minds mined miner mines minis minke minks minor mints minty minus mired mires mirth miser mists misty miter mites mitts mixed mixer mixes mixup moans moats mocha mocks modal model modem modes modus mogul mohel moire moist molar molds moldy moles molts mommy money monks monte month mooch moods moody mooed moola moons moors moose moped mopes mopey moral morel mores morns moron morph mosey mossy motel moths motif motor motto mound mount mourn mouse mousy mouth moved mover moves movie mowed mower moxie mucky mucus muddy muffs muggy mulch mules mulls mummy mumps munch muons mural murky mused muses mushy music musky musts muted mutes mutts myrrh myths nacho nadir nails naive naked named names nanny napes narco narcs nasal nasty natal natch natty naval navel nears necks needs needy neigh nerds nerdy nerve nervy nests never newer newly newts nexus nicad nicer niche nicks niece nifty nighs night ninja ninny ninth nippy nitro nixed nixes noble nobly nodal nodes nohow noirs noise noisy nomad nonce nonet nooks noose norms north nosed noses notch noted notes nouns novel nudes nudge nuked nukes numbs nurse nutty nylon nymph oaken oared oases oasis oaten oaths obese obeys obits oboes occur ocean ochre octad octal octet odder oddly odium odors offal offer often ogled ogles ogres ohmic oiled oinks okapi okays olden older oldie olive ombre omega omens omits onion onset oohed oomph oozed oozes opals opens opera opine opium opted optic orate orbit orcas order organ other otter ought ounce ousts outdo outed ovals ovary ovate ovens overt ovine ovoid ovule owing owlet owned owner oxbow oxide ozone paced pacer paces packs pacts paddy padre pagan paged pager pages pails pains paint pairs paled paler pales palls palms panda paned panel panes pangs panic pansy pants panty papal paper parch pared parer parka parks parol parry parse parts party passe pasta paste pasts pasty patch paths patio patsy patty pause paved paver paves pawed pawns payed payee payer peace peach peaks peals pearl pears peaty pecan pecks pedal peeks peels peeps peers peeve pelts penal pends penne penny peons peony peppy perch peril perks perky perms pesky pesos pesto pests pesty petal petty phase phone phony photo phyla piano picks picky piece piers piety piggy pikes pilaf piled piles pills pilot pinch pined pines piney pings pinky pinot pinto pints pinup pions pious piped piper pipes pique pitch pithy piton pivot pixel pixie pizza place plaid plain plait plane plank plans plant plate plays plaza plead pleas pleat plebe plied plies plink plods plops plots plows ploys pluck plugs plumb plume plump plums plunk plush poach poems poets point poise poked poker pokes pokey polar poled poles polio polka polls polos polyp ponds pooch pools popes poppy porch pored pores ports posed poser poses posit posse posts pouch pound pours pouts pouty power prams prank prate prawn prays preen preps press preys price prick pride pried pries prime primo primp print prior prism privy prize probe prods profs promo proms prone prong proof props prose proud prove prowl prows proxy prude prune psalm pshaw psych pubic pubis pucks puffs puffy puked pukes pulls pulpy pulse pumas pumps punch punks punny punts pupae pupal pupas pupil puppy puree purer purge purrs purse pushy putts putty pygmy pyres quack quads quaff quail quake qualm quant quark quart quash quasi queen queer quell query quest queue quick quiet quill quilt quips quirk quite quits quota quote quoth rabbi rabid raced racer races racks radar radii radio radix radon rafts raged rages raids rails rains rainy raise raked rakes rally ramps ranch randy range rangy ranks rants rapid rarer rasps raspy rated rates ratio ratty raved ravel raven raves rawer rawly rayon razed razes razor reach react reads ready realm reals reams reaps rearm rears rebar rebel rebid rebus rebut rebuy recap recur recut redid redip redux redye reeds reedy reefs reeks reels reeve refer refit refry regal rehab reign reins rekey relax relay relic relit remit renal rends renew renin rents repay repel reply repos repot reran rerun reset resin rests retch retie retro retry reuse revel revue rewed rheas rhino rhyme riced ricer rider rides ridge riffs rifle rifts right rigid rigor riled riles rinds rings rinks rinse rioja riots ripen riper risen riser rises risks risky rites ritzy rival rived riven river rives rivet roach roads roams roans roars roast robed robes robin robot rocks rocky rodeo roger rogue roils rolls romps rondo roofs rooks rooms roomy roost roots roped ropes roses rosin rotor rouge rough round rouse roust route routs roved rover roves rowdy rowed rower royal rubes ruble ruddy ruder rugby ruing ruins ruled ruler rules rumba rumen rumor rumps runes rungs runic runny runts rupee rural rusts rusty saber sable sabot sacks sadly safer safes sager sages saggy sahib sails saint salad sales sally salon salsa salts salty salve salvo samba sands sandy saner sapid sappy saran sarge sarin sassy satay sated sates satin satyr sauce saucy sauna saute saved saves savor savvy sawed saxes scabs scads scald scale scalp scaly scamp scams scans scant scare scarf scarp scars scary scene scent schwa scion scoff scold scone scoop scoot scope score scorn scour scout scowl scows scram scrap scree screw scrip scrod scrub scrum scuba scuff scull seals seams seamy sears seats sects sedan seder sedge seeds seedy seeks seems seeps segue seize sells sends sense sepia serfs serif serum serve servo setup seven sever sewed sewer sexes shack shade shady shaft shake shaky shale shall shalt shame shams shank shape shard share shark sharp shave shawl sheaf shear sheds sheen sheep sheer sheet sheik shelf shell shied shier shies shift shill shims shine shins shiny ships shire shirk shirt shiva shoal shoat shock shoed shoes shone shook shoos shoot shops shore shorn short shots shout shove shown shows showy shred shrew shrub shrug shuck shuns shunt shush shute shuts shyer shyly sided sides sidle siege sieve sifts sighs sight sigil sigma signs silky sills silly silos silty since sinew singe sings sinks sinus sired siren sires sissy sitar sites sixth sixty sizar sized sizer sizes skate skeet skein skews skids skied skier skies skiff skill skimp skims skink skins skips skirl skirt skits skive skulk skull skunk slabs slack slain slake slams slang slant slaps slash slate slats slave slays sleds sleek sleep sleet slept slice slick slide slier slime slimy sling slink slips slits slobs slogs sloop slope slops slosh sloth slots slows slugs slump slums slung slunk slurp slurs slush slyer slyly smack small smart smash smear smell smelt smile smirk smite smith smock smoke smoky smolt smote snack snafu snags snail snake snaky snaps snare snark snarl sneak sneer snide sniff snipe snips snobs snogs snood snoop snoot snore snort snout snows snowy snubs snuck snuff soaks soaps soapy soars sober socks sodas sofas softy soggy soils solar solid solos solve sonar songs sonic sonny sooth sooty sopor soppy sorer sores sorry sorts souls sound soups soupy sours south sowed space spade spank spans spare spark spars spasm spate spats spawn spays speak spear speck speed spell spelt spend spent sperm spews spice spicy spied spiel spies spiff spike spiky spill spine spins spiny spire spite spits splat splay split spoil spoke spoof spook spool spoon spore sport spots spout spray spree sprig sprit spuds spume spunk spurn spurs spurt squad squat squib squid stabs stack staff stage stags staid stain stair stake stale stalk stall stamp stand stang stank staph stare stark stars start stash state stats stave stays stead steak steal steam steed steel steep steer stein stems steps stern stews stick sties stiff still stilt sting stink stint stirs stoat stock stoic stoke stole stoma stomp stone stony stood stool stoop stops store stork storm story stout stove stows strap straw stray strep strew strip strop strum strut stubs stuck studs study stuff stump stung stunk stuns stunt style styli suave sucks sudsy suede sugar suing suite suits sulfa sulks sulky sully sumac sunny sunup super surer surfs surge surly sushi swabs swage swale swamp swank swans swaps sware swarm swath swats sways swear sweat sweep sweet swell swept swift swigs swill swims swine swing swipe swirl swish swoon swoop sword swore sworn swung syncs synod syrup tabby table taboo tacit tacks tacky tacos taffy tails taint taken taker takes tales talks tally talon tamed tamer tames tamps tango tangy tanks tansy tapas taped taper tapes tapir tardy tared tarot tarps tarry tarts tasks taste tasty tater tatty taunt taupe tawny taxed taxes taxis teach teams tears teary tease teddy teems teens teeny teeth tells tempo tempt tends tenet tenor tense tenth tents tepee tepid terms terns terry terse tesla tests testy tetra texts thank thaws theft their theme there these theta thick thief thigh thine thing think thins third thong thorn those three threw throb throe throw thrum thugs thumb thump thunk thyme tiara tibia ticks tidal tides tiers tiffs tiger tight tilde tiled tiles tills tilts timed timer times timid tines tinge tinny tints tipsy tired tires titan titer tithe title tizzy toads toady toast today toddy toils token toker tokes tolls tombs tonal toned toner tones tongs tonic tonne tools toons tooth toots topaz topic toque torah torch toric torso torte torus total toted totem totes touch tough tours touts towed towel tower towns toxic toxin toyed toyon trace track tract trade trail train trait tramp trams traps trash trawl trays tread treat treed trees treks trend tress triad trial tribe trice trick tried tries trike trill trims trios tripe trips trite troll tromp troop trope trots trout trove truce truck trued truer trues truly trump trunk truss trust truth tryst tsars tsked tubas tubby tubes tucks tufts tulip tulle tummy tumor tuned tuner tunes tunic tuque turbo turns tusks tutee tutor tuxes twain twang tweak tweed tween tweet twerp twice twigs twill twine twins twirl twist twixt tying tykes typed types typos tyros udder ulcer ulnae ulnas ultra umber umbra umiak umped unapt unarm unary unban unbar unbox uncap uncle uncoy uncut under undid undue unfed unfit unhip unify union unite units unity unlit unmet unpin unsay unset untie until unwed unwon unzip updos upend uplit upped upper upset urban urged urges urine usage users usher using usual usurp usury uteri utile utter uvula vacua vague vails vales valet valid valor value valve vamps vanes vapid vapor vases vault vaunt veers vegan veils veins veiny velum venal vends venom vents venue verbs verge verse verso verve vests vexed vexes vials viand vibes vicar vices video views vigil vigor viler villa vines vinyl viola viper viral virus visas vises visit visor vista vital vivid vixen vocal vodka vogue voice voids voila voile volts vomit voted voter votes vouch vowed vowel vroom vying wacko wacky waded wader wades wafer wafts waged wager wages wagon wahoo waifs wails waist waits waive waken wakes wales walks walls waltz wands waned wanes wanly wants wards wares warms warns warps warts warty wasps waste watch water watts waved waves wavey waxed waxes weald weans wears weary weave webby wedge weeds weedy weeks weens weeps weepy weigh weird welds wells welts wench wends wetly whack whale wharf wheal wheat wheel whelk whelp where whets which whiff while whims whine whiny whips whirl whirs whisk whist white whizz whole whomp whoop whorl whose whoso whump wicks widen wider widow width wield wight wilds wiled wiles wills wilts wimps wimpy wince winch winds windy wined wines wings winks wiped wiper wipes wired wires wised wiser wises wisps wispy witch witty wives wizen woken woman wombs women wonks wonky woods woody wooed wooer woofs wooly woosh words wordy works world worms wormy worry worse worst worth worts would wound woven wowed wrack wraps wrapt wrath wreak wreck wrens wrest wrier wring wrist write wrong wrote wrung wryly wurst xenon xeric xerox xylem yacht yahoo yanks yards yarns yawed yawns yawps yearn years yeast yells yelps yeses yield yikes yodel yogis yoked yokel yokes yolks yolky young yours youth yucca yucky yummy yurts zebra zebus zeros zesty zetas zilch zingy zippy zoned zones zooms zowie".split(" ");
+const WORDSET = new Set(WORDS);
+const COMMON = "abbey abbot abide abort about above abuse abyss aches acids acres acted actor acute adapt added adept admit adobe adopt adore adult after again agent agile aging agony agree ahead aided aides aimed aired aisle alarm album alert algae alias alien align alike alive alley allow alloy alone along aloud alpha altar alter amber amend amino among ample angel anger angle angry angst anime ankle annex annoy apart apple apply apron arbor arena argue arise armed armor aroma arose array arrow arson ashes aside asked aspen assay asses asset atlas atoms attic audio audit aunts avail avoid await awake award aware awful azure backs bacon badge badly baked baker balls bands bangs banjo banks barge baron basal based bases basic basil basin basis batch bathe baths baton beach beads beams beans beard bears beast beats beech began begin begun beige being belle bells belly below belts bench bends berry berth bible biker bikes bills binds binge bingo birch birds birth bison bites black blade blame bland blank blast blaze bleak bleed blend bless blind blink bliss blitz block bloke blond blood bloom blown blows blues bluff blunt blush board boast boats bogus boils bolts bombs bonds bones bonus books boost booth boots booty booze bored borne bound bowed bowel bowls boxed boxer boxes brace braid brain brake brand brass brave bravo brawl bread break breed bribe brick bride brief bring brink brisk broad broke brood brook broom broth brown brows brush brute bucks buddy budge buggy build built bulbs bulge bulky bulls bully bumps bunch bunny burns burnt burst buses buyer bytes cabin cable cache cadet cafes cages cakes calls camel cameo camps canal candy canoe canon carbs cards cared cares cargo carol carry carve cases caste casts catch cater cause caves cease cedar cello cells cents chain chair chalk champ chant chaos charm chart chase chats cheap cheat check cheek cheer chefs chemo chess chest chick chief child chili chill china chips choir choke chops chord chose chuck chunk cider cigar circa cited cites civic civil claim clamp clans clash class claws clean clear clerk click cliff climb cling clips cloak clock clone close cloth cloud clout clown clubs clues coach coast coats cobra cocky cocoa coded codes coils coins colon color colts combo comes comet comfy comic comma condo cones congo cooks coral cords cores corny corps costs couch cough could count coupe court cover crabs crack craft crane crank crash crate crave crawl craze crazy cream creed creek creep crest crews cried cries crime crisp crook crops cross crowd crown crows crude cruel crush crust cubes cubic cuffs cured cures curls curly curry curse curve cutie cycle daddy daily dairy daisy dance dandy dared dares darts dated dates deals dealt death debts debut decay decks decor deeds defer deity delay delta demon demos denim dense depot depth derby desks deter detox devil diary digit dildo diner dirty disco discs disks ditch ditto diver dives dizzy docks dodge dodgy doggy dogma doing dolls dolly donor donut doors doubt dough downs dozen draft drags drain drake drama drank drawn draws dread dream dress dried dries drift drill drink drive drone drops drove drown drugs drums drunk dryer ducks dudes dummy dumps dunes dusty dwarf dwell dying eager eagle early earns earth eased eaten ebony edged edges edits eerie eight elbow elder elect elite elves emery empty enact ended enemy enjoy enter entry envoy equal equip erase erect error essay ether ethic ethos euros evade event every evils evoke exact exams excel exert exile exist exits expel extra faced faces facts faded fades fails faint fairs fairy faith faked fakes falls false famed fancy fanny farce farms fatal fault fauna favor fears feast feats feces feeds feels fence feral ferry fetal fetch fetus fever fewer fiber field fiery fifth fifty fight filed files fills films filth final finch finds fined finer fines fired fires firms first fishy fists fixed fixes flags flair flake flame flank flaps flare flash flask flats flaws fleet flesh flick flies fling flint flips flirt float flock flood floor flops flora flour flown flows fluff fluid flung flush flute flyer focal focus folds folks folly fonts foods fools force forge forks forms forte forth forts forty forum found foxes frail frame frank fraud freak freed fresh fried fries fritz frogs front frost frown froze fruit fudge fuels fully fumes funds fungi funky funny furry fused fuzzy gains gamer games gamma gangs garth gases gated gates gauge gears geeks geese genes genie genre genus germs ghost giant giddy gifts gimme girls girly given giver gives gland glare glass glaze glide globe gloom glory gloss glove glued gnome goals goats godly going goods goofy goose gorge gowns grabs grace grade graft grail grain grams grand grant grape graph grasp grass grave gravy great greed green greet grief grill grind grips groin groom gross group grove grown grows guard guess guest guide guild guilt habit hacks hairs hairy halls hands handy hangs happy hardy harms harry harsh haste hasty hatch hated hates haunt haute haven havoc hawks hazel heads heals heaps heard hears heart heath heats heavy hedge heels hefty heirs heist helix hello helps hence henry herbs herds hides highs hikes hills hinge hints hired hires hitch hoard hobby hogan holds holes holly homer homes honda honey honor hooks hoops hoped hopes horde horns horny horse hosts hotel hound hours house hover hubby human humid humor hunts hurry hurts husky hydra hydro hymns hyped hyper icing icons ideal ideas idiot idols image imply incur index indie inlet inner input inter intro ionic irons irony isles issue itchy items ivory jacks jails jeans jelly jenny jerks jewel jihad jimmy johns joins joint joked joker jokes jolly jones judge juice juicy jumbo jumps junta kappa karma kayak keeps kicks kiddo kills kilos kinds kings kinky kitty knack kneel knees knife knock knots known knows kudos label labor laced lacks laden lakes lambs lamps lance lands lanes lapse large laser lasts latch later latex latte laugh lawns layer leach leads leafs leafy leaks leans leaps learn lease leash least leave ledge lefty legal legit lemon lends level lever liars libel lifts light liked likes limbo limbs limit lined linen liner lines links lions lipid lists liter lived liver lives loads loans lobby local locks lodge lofty logic logos looks looms loops loose lords loser loses lotto lotus lousy loved lover loves lower lowly loyal lucid lucky lunar lunch lungs lured lying lymph lynch lyric macho macro madam mafia magic maids mails maize major maker makes males malls mamma mango mania manic manly manor maple march marks marry marsh masks mason match mates matte maxim maybe mayor meals means meant meats mecca medal media medic meets melee melon melts menus mercy merge merit merry messy metal meter metro micro midst might miles milky mills mimic minds mined miner mines minor minus misty mixed mixer mixes model modem modes moist mommy money monks monte month moods moody moons moose moral moron motel moths motif motor motto mound mount mourn mouse mouth moved mover moves movie muddy mummy mural music muted myths nails naive naked named names nanny nasal nasty natal naval necks needs needy nerds nerve nests never newer newly nexus nicer niche niece night ninja ninth nitro noble nodes noise noisy norms north noses notch noted notes nouns novel nudes nudge nurse nylon oasis obese occur ocean oddly offer often older olive omega onion onset opens opera opium opted optic orbit order organ other otter ought ounce ovens overt owing owned owner oxide ozone paced packs paddy pagan pages pains paint pairs palms panda panel panic pants papal paper parks parry parts party pasta paste patch paths patio patty pause paved payer peace peach peaks pearl pedal peers penal penny perch peril perks pesos pests petty phase phone phony photo piano picks picky piece piers piggy piled piles pills pilot pinch pines pinky pints pious piper pipes pitch pivot pixel pizza place plaid plain plane plank plans plant plate plays plaza plead pleas plots plugs plush poems poets point poked poker polar poles polio polka polls ponds pools poppy porch pores ports posed poses posts pouch pound pours power prank press price prick pride prime print prior prism privy prize probe promo prone proof props prose proud prove proxy psalm psych pulls pulse pumps punch pupil puppy purge purse quake quasi queen queer query quest queue quick quiet quilt quite quits quota quote rabbi raced racer races racks radar radio raids rails rains rainy raise rally ramps ranch randy range ranks rapid rated rates ratio raven razor reach react reads ready realm rebel recap reefs refer regal rehab reign reins relax relay relic renal renew rents repay repel reply reset resin rests retro reuse rhino rhyme rider rides ridge rifle right rigid rings rinse riots risen rises risks risky rites rival river roach roads roast robes robin robot rocks rocky rodeo roger rogue rolls roofs rooms roots ropes roses rotor rouge rough round route rover rowdy royal rugby ruins ruled ruler rules rumor rural rusty sacks sadly safer sails saint salad sales sally salon salsa salts salty sands sandy sassy satin sauce sauna saved saves savvy scale scalp scams scans scare scarf scars scary scene scent scoop scope score scout scrap screw scrub scrum scuba seals seams sears seats sedan seeds seeks seems seize sells sends sense serum serve setup seven sewer sexes shack shade shady shaft shake shaky shale shall shalt shame shape share shark sharp shave shear sheds sheen sheep sheer sheet shelf shell shift shine shiny ships shire shirt shiva shock shoes shone shook shoot shops shore short shots shout shove shown shows shred shrug shuts sided sides siege sighs sight sigma signs silky silly since sings sinks sinus siren sissy sites sixth sixty sized sizes skate skier skies skill skins skirt skull slabs slack slain slams slang slash slate slave sleek sleep slept slice slick slide slime sling slips slope slots slows slump slums smack small smart smash smear smell smile smith smoke smoky snack snail snake snaps snare sneak sniff snoop snowy snuck sober socks soils solar solid solos solve sonar songs sonic sonny sorry sorts souls sound south space spade spans spare spark spawn speak spear speed spell spend spent sperm spice spicy spies spike spill spine spins spite split spoil spoke spoon sport spots spray spree spurs squad squat squid stack staff stage stain stair stake stale stalk stall stamp stand stare stark stars start stash state stats stays steak steal steam steel steep steer stein stems steps stern stick stiff still sting stink stint stock stoke stole stomp stone stony stood stool stops store storm story stout stove strap straw stray strip stuck studs study stuff stump stung stunt style sucks suede sugar suing suite suits sunny super surge sushi swamp swans swarm swear sweat sweep sweet swell swept swift swine swing swipe swoop sword swore sworn swung synod syrup table taboo tacos tails taken taker takes tales talks tally tango tanks taped taper tapes tasks taste tasty taxed taxes taxis teach teams tears tease teddy teens teeth tells tempo tempt tends tenor tense tenth tents terms terry tesla tests texts thank theft their theme there these thick thief thigh thine thing think third thorn those three threw throw thugs thumb ticks tidal tides tiers tiger tight tiles timed timer times timid tired tires titan title toast today token tolls tombs toned tones tonic tonne tools tooth topic torah torch torso total touch tough tours towed towel tower towns toxic toxin trace track tract trade trail train trait tramp traps trash trays tread treat trees trend triad trial tribe trick tried tries trips troll troop trout truce truck truly trump trunk truss trust truth tubes tummy tumor tuned tunes turbo turns tutor twain tweak tweed tweet twice twins twist tying typed types ultra uncle uncut under undue unfit union unite units unity until upper upset urban urged urges urine usage users usher using usual utter vague valid valor value valve vapor vault vegan veins venom vents venue verbs verge verse vibes vicar video views vigil villa vines vinyl viola viper viral virus visas visit vista vital vivid vocal vodka vogue voice volts vomit voted voter votes vowed vowel wacky waged wager wages wagon waist waits waive wakes wales walks walls waltz wants wards warns wasps waste watch water watts waved waves wears weary weave wedge weeds weeks weigh weird wells whack whale wharf wheat wheel where which whiff while whine white whole whoop whose widen wider widow width wield wight wills winds windy wines wings wiped wipes wired wires wiser witch witty wives woken woman women woods woody words works world worms worry worse worst worth would wound woven wraps wrath wreck wrist write wrong wrote yacht yahoo yards years yeast yells yield yikes young yours youth yummy zebra zones".split(" ");
+const COMMONSET = new Set(COMMON);
+const OURS = {}; ["esarolitnd", "ucpm", "hygb", "kfwv", "zxjq"].forEach((g, k) => { for (const c of g) OURS[c] = [1, 2, 3, 5, 7][k]; });
+const SCRABBLE = {}; "abcdefghijklmnopqrstuvwxyz".split("").forEach((c, k) => SCRABBLE[c] = [1,3,3,2,1,4,2,4,1,8,5,1,3,1,1,3,10,1,1,1,1,4,4,8,4,10][k]);
+const CNT = WORDS.map(w => { const a = new Uint8Array(26); for (const c of w) a[c.charCodeAt(0) - 97]++; return a; });
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+function makeBoard(rnd, wordBonus) {
+  const b = Array.from({ length: 5 }, () => ({ lm: 1, wm: 1 }));
+  const i = Math.floor(rnd() * 5); b[i].lm = rnd() < 0.5 ? 2 : 3;
+  if (wordBonus && rnd() < 0.6) { let j; do { j = Math.floor(rnd() * 5); } while (j === i); b[j].wm = rnd() < 0.5 ? 2 : 3; }
+  return b;
+}
+function rowMult(b) { return b.reduce((m, s) => m * s.wm, 1); }
+function wordScore(w, b, V, blanks) {   // blanks: Set of positions holding a blank (worth 0)
+  let s = 0; for (let i = 0; i < 5; i++) s += (blanks && blanks.has(i) ? 0 : V[w[i]]) * b[i].lm; return s * rowMult(b);
+}
+// Best ways to use the tiles: every ordered pair of words (row 1, row 2) that the rack can make.
+function solve(have, nb, b1, b2, V, commonOnly) {
+  const cand = [];
+  for (let i = 0; i < WORDS.length; i++) { if (commonOnly && !COMMONSET.has(WORDS[i])) continue; let sh = 0; const c = CNT[i]; for (let k = 0; k < 26; k++) if (c[k] > have[k]) sh += c[k] - have[k]; if (sh <= nb) cand.push(i); }
+  const m1 = rowMult(b1), m2 = rowMult(b2);
+  const base = (w, b) => { let s = 0; for (let p = 0; p < 5; p++) s += V[w[p]] * b[p].lm; return s; };
+  const B1 = cand.map(i => base(WORDS[i], b1)), B2 = cand.map(i => base(WORDS[i], b2));
+  const res = [];
+  // quick reject with bit masks: each letter of word y that word x leaves none of needs a blank
+  const MASK = cand.map(i => { let m = 0; for (let k = 0; k < 26; k++) if (CNT[i][k]) m |= 1 << k; return m; });
+  const SH = cand.map(i => { let sh = 0; for (let k = 0; k < 26; k++) if (CNT[i][k] > have[k]) sh += CNT[i][k] - have[k]; return sh; });
+  const REM = cand.map(i => { let m = 0; for (let k = 0; k < 26; k++) if (have[k] > CNT[i][k]) m |= 1 << k; return m; });
+  const pop = v => { v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0xF0F0F0F) * 0x1010101) >>> 24; };
+  for (let x = 0; x < cand.length; x++) for (let y = 0; y < cand.length; y++) {
+    if (x === y) continue;
+    if (pop(MASK[y] & ~REM[x]) > nb - SH[x]) continue;
+    const ci = CNT[cand[x]], cj = CNT[cand[y]]; let d = 0; const def = [];
+    for (let k = 0; k < 26; k++) { const e = ci[k] + cj[k] - have[k]; if (e > 0) { d += e; def.push([k, e]); if (d > nb) break; } }
+    if (d > nb) continue;
+    let s = B1[x] * m1 + B2[y] * m2; const blanks = [];
+    for (const [k, e] of def) {      // put each needed blank where it costs least
+      const ch = String.fromCharCode(97 + k), spots = [];
+      for (let p = 0; p < 5; p++) { if (WORDS[cand[x]][p] === ch) spots.push([V[ch] * b1[p].lm * m1, 0, p]); if (WORDS[cand[y]][p] === ch) spots.push([V[ch] * b2[p].lm * m2, 1, p]); }
+      spots.sort((a, b) => a[0] - b[0]);
+      for (let t = 0; t < e; t++) { s -= spots[t][0]; blanks.push([spots[t][1], spots[t][2]]); }
+    }
+    res.push({ s, words: [WORDS[cand[x]], WORDS[cand[y]]], blanks });
+  }
+  res.sort((p, q) => q.s - p.s);
+  return res;
+}
+function dealPuzzle(num, opt) {
+  const V = opt.values === "scrabble" ? SCRABBLE : OURS, nb = opt.extra === "two blanks" ? 2 : 1;
+  const rnd = mulberry32(hashStr(num + "|" + opt.values + "|" + opt.extra + "|" + opt.wordBonus + "|" + opt.common));
+  let fallback = null;
+  for (let tries = 0; tries < 250; tries++) {
+    const w1 = COMMON[Math.floor(rnd() * COMMON.length)]; let w2; do { w2 = COMMON[Math.floor(rnd() * COMMON.length)]; } while (w2 === w1);
+    const b1 = makeBoard(rnd, opt.wordBonus), b2 = makeBoard(rnd, opt.wordBonus);
+    const extra = nb === 2 ? ["?", "?"] : ["?", "esarolitndupcmhygb"[Math.floor(rnd() * 18)]];
+    const have = new Uint8Array(26); for (const c of w1 + w2 + extra.filter(c => c !== "?").join("")) have[c.charCodeAt(0) - 97]++;
+    const res = solve(have, nb, b1, b2, V, opt.common), all = res;
+    if (!res.length) continue;
+    const seed = wordScore(w1, b1, V) + wordScore(w2, b2, V), top = res[0].s;
+    const nTop = res.filter(r => r.s === top).length, near = res.filter(r => r.s < top && r.s >= 0.85 * top);
+    const P = { mode: "12set", num, start: [w1, w2], boards: [b1, b2], letters: (w1 + w2).split("").concat(extra), seed, res: all, best: res[0], near, V, nb, tries: tries + 1 };
+    if (top > 1.15 * seed && nTop === 1 && near.length >= 3 && near.length <= (nb === 2 ? 60 : 25)) return P;
+    if (!fallback && top > seed) fallback = P;
+  }
+  return fallback;
+}
+
+// ---- 725: seven tiles, one five-letter word ----
+const LFREQ = new Array(26).fill(0); for (const w of WORDS) for (const c of w) LFREQ[c.charCodeAt(0) - 97]++;
+const LTOT = LFREQ.reduce((a, b) => a + b, 0);
+function drawLetter(rnd) { let r = rnd() * LTOT; for (let k = 0; k < 26; k++) { r -= LFREQ[k]; if (r < 0) return String.fromCharCode(97 + k); } return "e"; }
+function solve1(have, nb, b, V, commonOnly) {
+  const m = rowMult(b), res = [];
+  for (let i = 0; i < WORDS.length; i++) {
+    if (commonOnly && !COMMONSET.has(WORDS[i])) continue;
+    const c = CNT[i], w = WORDS[i]; let d = 0; const def = [];
+    for (let k = 0; k < 26; k++) if (c[k] > have[k]) { d += c[k] - have[k]; def.push([k, c[k] - have[k]]); }
+    if (d > nb) continue;
+    let s = 0; for (let p = 0; p < 5; p++) s += V[w[p]] * b[p].lm; s *= m;
+    const blanks = [];
+    for (const [k, e] of def) {
+      const ch = String.fromCharCode(97 + k), spots = [];
+      for (let p = 0; p < 5; p++) if (w[p] === ch) spots.push([V[ch] * b[p].lm * m, p]);
+      spots.sort((a, q) => a[0] - q[0]); for (let t = 0; t < e; t++) { s -= spots[t][0]; blanks.push([0, spots[t][1]]); }
+    }
+    res.push({ s, words: [w], blanks });
+  }
+  res.sort((p, q) => q.s - p.s); return res;
+}
+function deal725(num, opt) {
+  const V = opt.values === "scrabble" ? SCRABBLE : OURS;
+  const rnd = mulberry32(hashStr("725|" + num + "|" + opt.values + "|" + opt.wordBonus + "|" + opt.common));
+  let fallback = null;
+  for (let tries = 0; tries < 300; tries++) {
+    const w = COMMON[Math.floor(rnd() * COMMON.length)], b = makeBoard(rnd, opt.wordBonus);
+    const letters = w.split("").concat([drawLetter(rnd), drawLetter(rnd)]);
+    letters[Math.floor(rnd() * 7)] = "?";                     // one of the 7 tiles becomes a blank
+    const have = new Uint8Array(26); for (const c of letters) if (c !== "?") have[c.charCodeAt(0) - 97]++;
+    const res = solve1(have, 1, b, V, opt.common); if (!res.length) continue;
+    const top = res[0].s, nTop = res.filter(r => r.s === top).length, near = res.filter(r => r.s < top && r.s >= 0.85 * top);
+    const seedR = res.find(r => r.words[0] === w);
+    const P = { mode: "725", num, start: [w], boards: [b], letters, seed: seedR ? seedR.s : 0, res, best: res[0], near, V, nb: 1, tries: tries + 1 };
+    if (nTop === 1 && res[0].words[0] !== w && near.length >= 2 && near.length <= 15) return P;
+    if (!fallback && nTop === 1) fallback = P;
+  }
+  return fallback;
+}
+// ---- a puzzle someone made: tiles plus board(s) ----
+function parseSquare(t) { const m = /^([123])([LW]?)$/.exec(String(t).trim().toUpperCase()); if (!m) throw "board squares are 1, 2L, 3L, 2W or 3W";
+  const k = +m[1]; return m[2] === "W" ? { lm: 1, wm: k } : { lm: m[2] === "L" ? k : 1, wm: 1 }; }
+function customPuzzle(spec, opt) {
+  const V = opt.values === "scrabble" ? SCRABBLE : OURS, is7 = spec.type === "7to5";
+  if (!is7 && spec.type !== "12set") throw 'type must be "7to5" or "12set"';
+  const letters = String(spec.tiles || "").toLowerCase().split("");
+  if (letters.length !== (is7 ? 7 : 12) || !letters.every(c => /[a-z?]/.test(c))) throw (is7 ? "7" : "12") + " tiles needed: letters, with ? for a blank";
+  const boards = (is7 ? [spec.board] : spec.boards || []).map(b => { if (!Array.isArray(b) || b.length !== 5) throw "each board has 5 squares"; return b.map(parseSquare); });
+  if (boards.length !== (is7 ? 1 : 2)) throw "12set needs two boards";
+  const have = new Uint8Array(26); let nb = 0; for (const c of letters) { if (c === "?") nb++; else have[c.charCodeAt(0) - 97]++; }
+  const res = is7 ? solve1(have, nb, boards[0], V, false) : solve(have, nb, boards[0], boards[1], V, false);
+  if (!res.length) throw "no words can be made from these tiles";
+  const top = res[0].s;
+  return { mode: is7 ? "725" : "12set", custom: true, title: spec.title || "", num: 0, start: [], boards, letters, seed: 0, res, best: res[0],
+           near: res.filter(r => r.s < top && r.s >= 0.85 * top), V, nb, tries: 0 };
+}
+/*CORE-END*/
+
+// The climbing tune: F F# G G# A C G# C G C D E, then high F (one octave above the first F).
+const CLIMB = [65, 66, 67, 68, 69, 72, 68, 72, 67, 72, 74, 76];
+const CLIMB_BASS = [41, 41, 41, 41, 41, 41, 44, 44, 36, 36, 36, 36];   // F under the climb, Ab under G#-C, C under G-C-D-E
+function renderClimb(AC, style, step, level) {
+  const f = n => 440 * Math.pow(2, (n - 69) / 12), t0 = AC.currentTime + 0.05, out = AC.createGain();
+  out.gain.value = level || 0.2; out.connect(AC.destination);
+  const end = t0 + CLIMB.length * step, hold = 1.2;
+  if (style === "synth") {               // same sound as the current tune: plucky synth lead, synth bass, light theremin
+    function lead(m, start, dur, lv, bright) {
+      const fr = f(m), lp = AC.createBiquadFilter(), g = AC.createGain(); lp.type = "lowpass"; lp.Q.value = 6;
+      lp.frequency.setValueAtTime(Math.min(12000, fr * bright), start); lp.frequency.setTargetAtTime(fr * 2.2, start + 0.005, 0.12);
+      g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv, start + 0.006); g.gain.setTargetAtTime(lv * 0.65, start + 0.006, 0.1); g.gain.setTargetAtTime(0, start + dur, 0.07);
+      for (const [type, c, mul, a] of [["sawtooth", -8, 1, 0.5], ["sawtooth", 8, 1, 0.5], ["square", 0, 0.5, 0.25]]) {
+        const o = AC.createOscillator(), og = AC.createGain(); o.type = type; o.frequency.value = fr * mul; o.detune.value = c; og.gain.value = a; o.connect(og); og.connect(lp); o.start(start); o.stop(start + dur + 0.6); }
+      lp.connect(g); g.connect(out);
+    }
+    CLIMB.forEach((m, i) => lead(m, t0 + i * step, step * 0.9, 0.5, 9));
+    CLIMB_BASS.forEach((m, i) => lead(m - 12 + 12, t0 + i * step, step * 0.95, 0.35, 5));
+    lead(77, end, hold, 0.55, 10); lead(41, end, hold, 0.4, 5);
+    const o = AC.createOscillator(), g = AC.createGain(), vib = AC.createOscillator(), vg = AC.createGain();
+    o.type = "sine"; vib.frequency.value = 6.2; vib.connect(vg); vg.connect(o.frequency);
+    CLIMB.concat([77]).forEach((m, i) => o.frequency.setTargetAtTime(f(m + 12), t0 + i * step, 0.03));
+    vg.gain.setValueAtTime(0, t0); vg.gain.linearRampToValueAtTime(f(89) * 0.012, end + 0.5);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.18, t0 + 0.06); g.gain.setTargetAtTime(0, end + hold, 0.2);
+    o.connect(g); g.connect(out); o.start(t0); o.stop(end + hold + 1); vib.start(t0); vib.stop(end + hold + 1);
+    return;
+  }
+  // electro-punk: distorted power chords, pumping bass, kick and snare
+  const dist = AC.createWaveShaper(), curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(4 * x); }
+  dist.curve = curve; const dlp = AC.createBiquadFilter(); dlp.type = "lowpass"; dlp.frequency.value = 4200;
+  const dg = AC.createGain(); dg.gain.value = 0.55; dist.connect(dlp); dlp.connect(dg); dg.connect(out);
+  function guitar(m, start, dur, lv) {   // root + fifth + octave through distortion = power chord
+    for (const [iv, a] of [[0, 1], [7, 0.8], [12, 0.5]]) for (const c of [-7, 7]) {
+      const o = AC.createOscillator(), g = AC.createGain(); o.type = "sawtooth"; o.frequency.value = f(m + iv); o.detune.value = c;
+      g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv * a * 0.3, start + 0.004); g.gain.setTargetAtTime(lv * a * 0.18, start + 0.01, 0.15);
+      g.gain.setTargetAtTime(0, start + dur, 0.05); o.connect(g); g.connect(dist); o.start(start); o.stop(start + dur + 0.4); }
+  }
+  function leadNote(m, start, dur, lv) { // bright square lead riding on top
+    const o = AC.createOscillator(), g = AC.createGain(), lp = AC.createBiquadFilter(); o.type = "square"; o.frequency.value = f(m);
+    lp.type = "lowpass"; lp.frequency.value = 5000; g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv, start + 0.004);
+    g.gain.setTargetAtTime(0, start + dur, 0.03); o.connect(lp); lp.connect(g); g.connect(out); o.start(start); o.stop(start + dur + 0.3);
+  }
+  const noise = AC.createBuffer(1, AC.sampleRate * 0.5, AC.sampleRate); { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  function kick(t) { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(1e-3, t + 0.25); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.3); }
+  function snare(t, len) { const n = AC.createBufferSource(), g = AC.createGain(), hp = AC.createBiquadFilter(); n.buffer = noise; hp.type = "highpass"; hp.frequency.value = 1500;
+    g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(1e-3, t + (len || 0.15)); n.connect(hp); hp.connect(g); g.connect(out); n.start(t); n.stop(t + (len || 0.15) + 0.05); }
+  CLIMB.forEach((m, i) => { const t = t0 + i * step; leadNote(m, t, step * 0.85, 0.16); guitar(CLIMB_BASS[i] - 12 + 12, t, step * 0.9, 0.9);
+    if (i % 2 === 0) kick(t); else snare(t); });
+  guitar(41, end, hold, 1); leadNote(77, end, hold * 0.8, 0.16); kick(end); snare(end, 0.9);
+}
+
+let soundOn = false; try { soundOn = localStorage.getItem("puzzleSound") === "on"; } catch (e) {}
+let AC = null;
+function fanfare(soft) {                        // the victory tune: "climb", electro-punk; quieter and a bit slower after hints
+  if (!soundOn) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === "suspended") AC.resume();
+    renderClimb(AC, "punk", soft ? 0.17 : 0.14, soft ? 0.1 : 0.2);
+  } catch (e) {}
+}
+function soundButton(el) {
+  const draw = () => { el.textContent = soundOn ? "\u266A Sound: on" : "\u266A Sound: off"; };
+  el.onclick = () => { soundOn = !soundOn; try { localStorage.setItem("puzzleSound", soundOn ? "on" : "off"); } catch (e) {} draw(); if (soundOn) fanfare(false); };
+  draw();
+}
+
+// ---------------- the game ----------------
+let opt = { mode: "725", values: "ours", extra: "blank+letter", wordBonus: true, common: false, showStart: false };
+let num = 1, P = null, tiles = [], rack = [], board = [];
+let active = 0, sel = null, done = false, t0 = 0, log = [], cur = null, pendingBlank = null, wantBlank = false;
+const $ = id => document.getElementById(id);
+
+function ev(a, extra) { if (cur) cur.events.push(Object.assign({ t: Math.round(performance.now() - t0), a }, extra || {})); updLogCount(); }
+function updLogCount() { $("logn").textContent = log.length + " puzzle(s) logged"; }
+
+function squareHTML(s, small) {
+  const cls = s.lm === 2 ? "L2" : s.lm === 3 ? "L3" : s.wm === 2 ? "W2" : s.wm === 3 ? "W3" : "";
+  const n = Math.max(s.lm, s.wm), lab = s.lm > 1 ? s.lm + "L" : s.wm > 1 ? s.wm + "W" : "";
+  const dots = n > 1 ? `<div class="dots ${s.wm > 1 ? "line" : ""} n${n}">${"<i></i>".repeat(n)}</div>` : "";
+  return { cls, lab, dots };
+}
+function legend() {
+  const items = [[{ lm: 2, wm: 1 }, "letter x2"], [{ lm: 3, wm: 1 }, "letter x3"], [{ lm: 1, wm: 2 }, "word x2"], [{ lm: 1, wm: 3 }, "word x3"]];
+  $("legend").innerHTML = items.map(([s, t]) => { const q = squareHTML(s); return `<span class="lg"><span class="sq ${q.cls}"><span class="lab">${q.lab}</span>${q.dots}</span>${t}</span>`; }).join("")
+    + `<span>blank = 0</span>`;
+}
+function tileHTML(t) {
+  const V = P.V, isB = t.ch === "?", L = isB ? (t.as || "") : t.ch;
+  return `<div class="tile ${isB ? "blank" : ""} ${isB && !t.as ? "empty" : ""}" data-id="${t.id}">${L.toUpperCase()}<span class="v">${isB ? (t.as ? "0" : "") : V[t.ch]}</span></div>`;
+}
+function rowWord(r) { return board[r].every(x => x !== null) ? board[r].map(id => { const t = tiles[id]; return t.ch === "?" ? t.as : t.ch; }).join("") : null; }
+function rowScore(r) {
+  const b = P.boards[r]; let s = 0, m = 1, any = false;
+  board[r].forEach((id, i) => { if (id === null) return; any = true; const t = tiles[id]; s += (t.ch === "?" ? 0 : P.V[t.ch]) * b[i].lm; m *= b[i].wm; });
+  return any ? s * m : 0;
+}
+function render() {
+  $("pnum").textContent = P.custom ? (P.title || "Your puzzle") : (opt.mode === "725" ? "7to5" : "12set") + " puzzle " + num;
+  $("subtitle").innerHTML = opt.mode === "725" ? "Use 5 of your 7 tiles to make one five-letter word, for the most points. One tile is a blank."
+    : "Use 10 of your 12 tiles to make two five-letter words, one per row, for the most points. Two tiles are left over.";
+  document.querySelectorAll("#modes button").forEach(x => x.classList.toggle("primary", x.dataset.m === opt.mode));
+  let h = "";
+  for (let r = 0; r < P.boards.length; r++) {
+    const b = P.boards[r], w = rowWord(r);
+    h += `<div class="rowwrap ${r === active && !done && P.boards.length > 1 ? "active" : ""}" data-row="${r}"><div class="squares">`;
+    b.forEach((s, i) => { const q = squareHTML(s), id = board[r][i];
+      h += `<div class="sq ${q.cls} ${sel && sel[0] === r && sel[1] === i ? "sel" : ""}" data-r="${r}" data-i="${i}">${id === null ? `<span class="lab">${q.lab}</span>` : tileHTML(tiles[id])}${q.dots}</div>`; });
+    const sc = rowScore(r);
+    h += `</div><div class="rowscore">${sc ? sc + " pts" : ""} ${w ? (WORDSET.has(w) ? '<span class="ok">&#10003;</span>' : '<span class="bad">not on the list</span>') : ""}</div></div>`;
+  }
+  $("rows").innerHTML = h;
+  $("rack").innerHTML = rack.map(id => tileHTML(tiles[id])).join("");
+  $("submit").disabled = done || !P.boards.every((_, r) => { const w = rowWord(r); return w && WORDSET.has(w); });
+  $("alpha").style.display = opt.showStart ? "" : "none";
+  if (opt.showStart) $("alpha").innerHTML = `Alpha: ${P.custom ? "a puzzle someone made;" : `started from <b>${P.start.map(x => x.toUpperCase()).join(" + ")}</b> = ${P.seed} points;`} best is ${P.best.s}. (Found after ${P.tries} tries.)`;
+}
+
+function newPuzzle(n) {
+  num = Math.max(1, n); $("status").textContent = "dealing...";
+  $("result").style.display = "none";
+  setTimeout(() => {
+    setup(opt.mode === "725" ? deal725(num, opt) : dealPuzzle(num, opt));
+  }, 20);
+}
+function setup(newP) {
+    P = newP;
+    const letters = P.letters.slice();
+    const rnd = mulberry32(hashStr("rack" + num));
+    for (let i = letters.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [letters[i], letters[j]] = [letters[j], letters[i]]; }
+    tiles = letters.map((ch, id) => ({ id, ch, as: null }));
+    rack = tiles.map(t => t.id); board = P.boards.map(() => [null, null, null, null, null]);
+    active = 0; sel = null; done = false; t0 = performance.now();
+    cur = { puzzle: num, settings: Object.assign({}, opt), mode: opt.mode, start: P.start, best: P.best.words.concat([P.best.s]), rack: letters.join(""), events: [], started: new Date().toISOString() };
+    log.push(cur); $("status").textContent = ""; $("result").style.display = "none"; render(); updLogCount();
+}
+
+function where(id) { for (let r = 0; r < board.length; r++) { const i = board[r].indexOf(id); if (i >= 0) return [r, i]; } return null; }
+function nextEmpty(r) { const i = board[r].indexOf(null); return i < 0 ? null : [r, i]; }
+function toRack(id) { const w = where(id); if (w) board[w[0]][w[1]] = null; if (!rack.includes(id)) rack.push(id); if (tiles[id].ch === "?") tiles[id].as = null; }
+function place(id, r, i, via) {
+  if (done) return;
+  const occ = board[r][i]; if (occ !== null && occ !== id) toRack(occ);
+  const w = where(id); if (w) board[w[0]][w[1]] = null;
+  rack = rack.filter(x => x !== id); board[r][i] = id; active = r; sel = null;
+  ev("place", { tile: tiles[id].ch, row: r, col: i, via });
+  if (tiles[id].ch === "?" && !tiles[id].as) { pendingBlank = id; openPicker(); }
+  render();
+}
+function target() { if (sel && board[sel[0]][sel[1]] === null) return sel; return nextEmpty(active) || (board.length > 1 ? nextEmpty(1 - active) : null); }
+
+// taps and drags
+let drag = null;
+document.addEventListener("pointerdown", e => {
+  if (done) return;
+  const tEl = e.target.closest(".tile"), sqEl = e.target.closest(".sq");
+  if (tEl && tEl.closest("#rows,#rack")) {
+    drag = { id: +tEl.dataset.id, x: e.clientX, y: e.clientY, moved: false, ghost: null, from: tEl.closest("#rack") ? "rack" : "board" };
+    e.preventDefault();
+  } else if (sqEl && sqEl.closest("#rows")) {
+    sel = [+sqEl.dataset.r, +sqEl.dataset.i]; active = sel[0]; ev("select", { row: sel[0], col: sel[1] }); render();
+  } else if (e.target.closest(".rowwrap")) { active = +e.target.closest(".rowwrap").dataset.row; render(); }
+});
+document.addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) {
+    drag.moved = true; const g = document.createElement("div"); g.innerHTML = tileHTML(tiles[drag.id]); drag.ghost = g.firstChild; drag.ghost.classList.add("ghost"); document.body.appendChild(drag.ghost);
+  }
+  if (drag.ghost) { drag.ghost.style.left = (e.clientX - 25) + "px"; drag.ghost.style.top = (e.clientY - 25) + "px"; }
+});
+document.addEventListener("pointerup", e => {
+  if (!drag) return; const d = drag; drag = null;
+  if (d.ghost) d.ghost.remove();
+  if (!d.moved) {   // a tap
+    if (d.from === "board") { toRack(d.id); ev("unplace", { tile: tiles[d.id].ch, via: "tap" }); render(); }
+    else { const tg = target(); if (tg) place(d.id, tg[0], tg[1], "tap"); }
+    return;
+  }
+  const el = document.elementFromPoint(e.clientX, e.clientY), sq = el && el.closest(".sq");
+  if (sq && sq.closest("#rows")) place(d.id, +sq.dataset.r, +sq.dataset.i, "drag");
+  else if (d.from === "board") { toRack(d.id); ev("unplace", { tile: tiles[d.id].ch, via: "drag" }); render(); }
+});
+
+// keyboard
+document.addEventListener("keydown", e => {
+  if (done || $("picker").style.display === "flex" || e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+  const k = e.key.toLowerCase();
+  if (e.key === "?") { wantBlank = true; flash("Next letter uses the blank"); e.preventDefault(); return; }
+  if (/^[a-z]$/.test(k)) {
+    const tg = target(); if (!tg) return;
+    let id = wantBlank ? undefined : rack.find(i => tiles[i].ch === k);
+    if (wantBlank) { wantBlank = false; const bid = rack.find(i => tiles[i].ch === "?"); if (bid === undefined) { flash("No blank left"); return; } tiles[bid].as = k; place(bid, tg[0], tg[1], "key-blank"); e.preventDefault(); return; }
+    if (id === undefined) { id = rack.find(i => tiles[i].ch === "?"); if (id === undefined) { ev("type-missing", { key: k }); flash(`No ${k.toUpperCase()} left`); return; } tiles[id].as = k; }
+    place(id, tg[0], tg[1], "key"); e.preventDefault();
+  } else if (k === "backspace") {
+    const row = board[active]; let i = 4; while (i >= 0 && row[i] === null) i--;
+    if (i >= 0) { const id = row[i]; toRack(id); ev("unplace", { tile: tiles[id].ch, via: "key" }); render(); }
+    e.preventDefault();
+  } else if (k === "enter") { if (!$("submit").disabled) submit(); else if (board.length > 1) { active = 1 - active; sel = null; render(); } e.preventDefault(); }
+  else if ((k === "arrowdown" || k === "arrowup" || k === "tab") && board.length > 1) { active = 1 - active; sel = null; render(); e.preventDefault(); }
+  else if (k === " ") { shuffle("key"); e.preventDefault(); }
+});
+function flash(t) { $("status").textContent = t; setTimeout(() => { if ($("status").textContent === t) $("status").textContent = ""; }, 1500); }
+
+// blank letter picker
+$("keys").innerHTML = "abcdefghijklmnopqrstuvwxyz".split("").map(c => `<button data-c="${c}">${c.toUpperCase()}</button>`).join("");
+function openPicker() { $("picker").style.display = "flex"; }
+$("keys").addEventListener("click", e => { const c = e.target.dataset.c; if (!c || pendingBlank === null) return; tiles[pendingBlank].as = c; ev("blank-letter", { letter: c }); pendingBlank = null; $("picker").style.display = "none"; render(); });
+$("pickcancel").onclick = () => { if (pendingBlank !== null) { toRack(pendingBlank); pendingBlank = null; } $("picker").style.display = "none"; render(); };
+
+function shuffle(via) { for (let i = rack.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rack[i], rack[j]] = [rack[j], rack[i]]; } ev("shuffle", { via }); render(); }
+$("shuffle").onclick = () => shuffle("button");
+$("recall").onclick = () => { if (done) return; for (let r = 0; r < board.length; r++) for (let i = 0; i < 5; i++) if (board[r][i] !== null) toRack(board[r][i]); active = 0; sel = null; ev("recall"); render(); };
+
+function showResult(mine) {
+  done = true; const best = P.best, top = best.s;
+  const bl = new Set(best.blanks.map(([r, p]) => r + ":" + p));
+  const fmt = (w, r) => w.split("").map((c, p) => bl.has(r + ":" + p) ? `<span style="color:#999">${c.toUpperCase()}</span>` : c.toUpperCase()).join("");
+  let h = "";
+  if (mine !== null) {
+    const better = new Set(P.res.filter(x => x.s > mine).map(x => x.s)).size;
+    h += `<div class="big">${mine} points${mine > top ? " &mdash; beats our best common-word answer!" : mine === top ? " &mdash; the best possible!" : ""}</div>`;
+    if (mine < top) h += `<div>${Math.round(100 * mine / top)}% of the best. ${better} higher score${better === 1 ? "" : "s"} were possible.</div>`;
+  }
+  h += `<div style="margin-top:6px">Best: <b class="mono">${best.words.map((w, r) => fmt(w, r)).join(" + ")}</b> = ${top}${best.blanks.length ? ' <span class="hint">(gray = blank)</span>' : ""}</div>`;
+  h += `<div class="hint">Close: ${P.near.slice(0, 4).map(x => `${x.words.map(w => w.toUpperCase()).join(" + ")} ${x.s}`).join("; ")}</div>`;
+  h += `<div class="bar" style="margin-top:8px"><b>Want to try again?</b> <button class="primary" id="again">Next puzzle</button></div>`;
+  $("result").innerHTML = h; $("result").style.display = ""; $("again").onclick = () => newPuzzle(num + 1);
+  render();
+}
+function submit() {
+  const s = board.reduce((a, _, r) => a + rowScore(r), 0);
+  fanfare(s < P.best.s);
+  ev("submit", { words: board.map((_, r) => rowWord(r)), score: s, best: P.best.s }); cur.score = s; cur.seconds = Math.round((performance.now() - t0) / 1000);
+  showResult(s);
+}
+$("submit").onclick = submit;
+$("giveup").onclick = () => { if (done) return; ev("show-best"); cur.gaveUp = true; cur.seconds = Math.round((performance.now() - t0) / 1000); showResult(null); };
+$("next").onclick = () => newPuzzle(num + 1);
+$("prev").onclick = () => newPuzzle(num - 1);
+$("apply").onclick = () => {
+  opt = { mode: opt.mode, values: $("optValues").value, extra: $("optExtra").value, wordBonus: $("optWord").checked, common: $("optCommon").checked, showStart: $("optStart").checked };
+  newPuzzle(num);
+};
+$("optStart").onchange = () => { opt.showStart = $("optStart").checked; render(); };
+$("copylog").onclick = () => { navigator.clipboard.writeText(JSON.stringify(log, null, 1)).then(() => flash("Log copied")); };
+$("dllog").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(log, null, 1)], { type: "application/json" })); a.download = "tile_playtest_log.json"; a.click(); };
+document.querySelectorAll("#modes button").forEach(x => x.onclick = () => { if (opt.mode !== x.dataset.m) { opt.mode = x.dataset.m; ev("mode", { to: opt.mode }); newPuzzle(1); } });
+function enc(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function dec(x) { x = x.replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(decodeURIComponent(escape(atob(x)))); }
+let lastSpec = null;
+function loadSpec(spec) { const p = customPuzzle(spec, opt); opt.mode = p.mode; lastSpec = spec; setup(p); }
+$("loadp").onclick = () => { try { loadSpec(JSON.parse($("json").value)); flash("Loaded"); } catch (e) { flash("Could not load: " + e); } };
+$("sharep").onclick = () => { if (!lastSpec) { flash("Load a puzzle first"); return; } const url = location.href.split("#")[0] + "#p=" + enc(lastSpec);
+  navigator.clipboard.writeText(url).then(() => flash("Link copied"), () => { $("json").value = url; flash("Copy the link from the box"); }); };
+soundButton($("snd"));
+legend();
+function applyHash() { const h = location.hash, mp = h.match(/#p=([\w-]+)/), mm = h.match(/#mode=(725|7to5|12set)/);
+  if (mp) { try { loadSpec(dec(mp[1])); } catch (e) { newPuzzle(1); flash("That link's puzzle could not be read"); } }
+  else { if (mm) opt.mode = mm[1] === "12set" ? "12set" : "725"; newPuzzle(1); } }
+window.addEventListener("hashchange", applyHash);
+applyHash();
+</script>
+</body>
+</html>
