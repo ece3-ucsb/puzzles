@@ -172,13 +172,23 @@ function soundButton(el) {
 const BUILTIN = [
   { type: "wio", title: "Wordle in One", rows: [{ guess: "mouse", answer: "solve" }, { guess: "katie", answer: "haiku" }, { guess: "souls", answer: "close" }],
     poem: "Puzzles are unique, and when all are completed, they ___ ___ ___." },
-  { type: "xword", title: "Mini crossword: BEST in CLASS", grid: ["##gob", "#brae", "class", "audit", "bees#"],
+  { type: "xword", tab: "Mini", title: "Mini crossword: \u201cSpring break, e.g., in the Mojave?\u201d", grid: ["##gob", "#brae", "class", "audit", "bees#"],
     across: { 1: "Big wad", 4: "Hill by a loch, that anagrams to an ursine animal", 5: "Pupil's location", 6: "Sit in on", 7: "Spell-offs" },
-    down: { 1: "Mark of inflation?", 2: "Desert haven", 3: "Top", 4: "Sad", 5: "Kin to a zin" } },
+    down: { 1: "Mark of inflation?", 2: "Spring break, e.g., in the Mojave?", 3: "Top", 4: "Sad", 5: "Kin to a zin" } },
+  { type: "xword", tab: "Mini", title: "Mini crossword: \u201cWhite and ___,\u201d featuring Key & Peele (2006)", grid: ["##pwn", "#pure", "gamer", "eland", "messy"],
+    across: { 1: "Utterly defeat", 4: "Untainted", 5: "GTA VI fan", 6: "Spiral-horned antelope", 7: "Like a dorm room or prof's desk, stereotypically" },
+    down: { 1: "Cougars", 2: "Little songbirds with a reputation as loudmouths", 3: "\u201cWhite and ___,\u201d featuring Key & Peele (2006)", 4: "Sensitive complexion at the beach", 5: "Every month has one, officially" } },
+  { type: "xword", tab: "Mini", title: "Mini crossword: \u201cGood find, for those planning a nest egg?\u201d", grid: ["tat##", "wurst", "irate", "gamer", "##pwn"],
+    across: { 1: "Needlework that may be part of a sleeve", 4: "It might be a brat", 7: "Totally mad", 8: "Controller controller", 9: "Trounce, online" },
+    down: { 1: "Good find, for those planning a nest egg?", 2: "Vibe", 3: "Lady's cartoon canine love", 5: "Have bottled-up anger", 6: "Beach bird" } },
   { type: "chain", title: "Word chain: take me out to the ballgame", words: ["pitch", "china", "nacho", "homer", "error"],
     clues: ["Item tracked on a baseball scorecard", "Country that first hosted MLB games in 2008", "Game chip", "Ginormous fly", "Item tracked on a baseball scorecard"],
     given: [], hint: 2 },
 ];
+// shuffle the minis on each visit, so solvers don't all start with the same one; tabs are numbered by position
+{ const xs = BUILTIN.map((p, i) => p.type === "xword" ? i : -1).filter(i => i >= 0), pool = xs.map(i => BUILTIN[i]);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  xs.forEach((i, k) => { BUILTIN[i] = Object.assign({}, pool[k], { tab: "Mini " + (k + 1) }); }); }
 const $ = id => document.getElementById(id);
 let P = null, S = null, t0 = 0;
 function tiles(g, a) {
@@ -191,10 +201,10 @@ function status(t, cls) { $("status").className = "status " + (cls || ""); $("st
 function secs() { return Math.round((performance.now() - t0) / 1000); }
 function btns(list) { $("btns").innerHTML = ""; for (const [t, f] of list) { const b = document.createElement("button"); b.textContent = t; b.onclick = f; $("btns").appendChild(b); } }
 
-function load(p) {
+function load(p, idx) {
   P = JSON.parse(JSON.stringify(p)); t0 = performance.now(); status("");
   $("ptitle").textContent = P.title || "";
-  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === P.type));
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", idx !== undefined && +b.dataset.i === idx));
   ({ wio: initWio, xword: initX, chain: initChain })[P.type]();
 }
 
@@ -341,8 +351,8 @@ $("kb").innerHTML = ["qwertyuiop", "asdfghjkl", "+zxcvbnm-"].map(r => `<div clas
 $("kb").addEventListener("click", e => { const b = e.target.closest("button"); if (b) key(b.dataset.k); });
 
 // ---------------- tabs, loading, sharing ----------------
-$("tabs").innerHTML = BUILTIN.map((p, i) => `<button data-t="${p.type}" data-i="${i}">${{ wio: "Wordle in One", xword: "Mini crossword", chain: "Word chain" }[p.type]}</button>`).join("");
-document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => load(BUILTIN[+b.dataset.i]));
+$("tabs").innerHTML = BUILTIN.map((p, i) => `<button data-t="${p.type}" data-i="${i}">${p.tab || { wio: "Wordle in One", xword: "Mini crossword", chain: "Word chain" }[p.type]}</button>`).join("");
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => load(BUILTIN[+b.dataset.i], +b.dataset.i));
 function enc(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
 function dec(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(decodeURIComponent(escape(atob(s)))); }
 function validate(p) {
@@ -357,11 +367,11 @@ $("showjson").onclick = () => { $("json").value = JSON.stringify(P, null, 1); };
 $("share").onclick = () => { const url = location.href.split("#")[0] + "#p=" + enc(P); navigator.clipboard.writeText(url).then(() => status("Link copied.", "ok"), () => { $("json").value = url; status("Copy the link from the box.", "ok"); }); };
 const m = location.hash.match(/#p=([\w-]+)/);
 const mt = location.hash.match(/#t=(wio|xword|chain)/);
-let start = mt ? BUILTIN.find(p => p.type === mt[1]) : BUILTIN[0]; if (m) { try { start = validate(dec(m[1])); } catch (e) { status("That link's puzzle could not be read.", "bad"); } }
+let startIdx = mt ? BUILTIN.findIndex(p => p.type === mt[1]) : 0, start = BUILTIN[startIdx]; if (m) { try { start = validate(dec(m[1])); } catch (e) { status("That link's puzzle could not be read.", "bad"); } }
 soundButton($("snd"));
-load(start);
+load(start, m ? undefined : startIdx);
 window.addEventListener("hashchange", () => { const t = location.hash.match(/#t=(wio|xword|chain)/), q = location.hash.match(/#p=([\w-]+)/);
-  if (q) { try { load(validate(dec(q[1]))); } catch (e) { status("That link's puzzle could not be read.", "bad"); } } else if (t) load(BUILTIN.find(p => p.type === t[1])); });
+  if (q) { try { load(validate(dec(q[1]))); } catch (e) { status("That link's puzzle could not be read.", "bad"); } } else if (t) { const k = BUILTIN.findIndex(p => p.type === t[1]); load(BUILTIN[k], k); } });
 </script>
 </body>
 </html>
