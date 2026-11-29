@@ -82,67 +82,67 @@ details { margin: 10px 0; } summary { cursor: pointer; font-weight: 600; }
 </main>
 <div class="kb" id="kb"></div>
 <script>
-// The climbing tune: F F# G G# A C G# C G C D E, then high F (one octave above the first F).
-const CLIMB = [65, 66, 67, 68, 69, 72, 68, 72, 67, 72, 74, 76];
-const CLIMB_BASS = [41, 41, 41, 41, 41, 41, 44, 44, 36, 36, 36, 36];   // F under the climb, Ab under G#-C, C under G-C-D-E
-function renderClimb(AC, style, step, level) {
-  const f = n => 440 * Math.pow(2, (n - 69) / 12), t0 = AC.currentTime + 0.05, out = AC.createGain();
-  out.gain.value = level || 0.2; out.connect(AC.destination);
-  const end = t0 + CLIMB.length * step, hold = 1.2;
-  if (style === "synth") {               // same sound as the current tune: plucky synth lead, synth bass, light theremin
-    function lead(m, start, dur, lv, bright) {
-      const fr = f(m), lp = AC.createBiquadFilter(), g = AC.createGain(); lp.type = "lowpass"; lp.Q.value = 6;
-      lp.frequency.setValueAtTime(Math.min(12000, fr * bright), start); lp.frequency.setTargetAtTime(fr * 2.2, start + 0.005, 0.12);
-      g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv, start + 0.006); g.gain.setTargetAtTime(lv * 0.65, start + 0.006, 0.1); g.gain.setTargetAtTime(0, start + dur, 0.07);
-      for (const [type, c, mul, a] of [["sawtooth", -8, 1, 0.5], ["sawtooth", 8, 1, 0.5], ["square", 0, 0.5, 0.25]]) {
-        const o = AC.createOscillator(), og = AC.createGain(); o.type = type; o.frequency.value = fr * mul; o.detune.value = c; og.gain.value = a; o.connect(og); og.connect(lp); o.start(start); o.stop(start + dur + 0.6); }
-      lp.connect(g); g.connect(out);
-    }
-    CLIMB.forEach((m, i) => lead(m, t0 + i * step, step * 0.9, 0.5, 9));
-    CLIMB_BASS.forEach((m, i) => lead(m - 12 + 12, t0 + i * step, step * 0.95, 0.35, 5));
-    lead(77, end, hold, 0.55, 10); lead(41, end, hold, 0.4, 5);
-    const o = AC.createOscillator(), g = AC.createGain(), vib = AC.createOscillator(), vg = AC.createGain();
-    o.type = "sine"; vib.frequency.value = 6.2; vib.connect(vg); vg.connect(o.frequency);
-    CLIMB.concat([77]).forEach((m, i) => o.frequency.setTargetAtTime(f(m + 12), t0 + i * step, 0.03));
-    vg.gain.setValueAtTime(0, t0); vg.gain.linearRampToValueAtTime(f(89) * 0.012, end + 0.5);
-    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.18, t0 + 0.06); g.gain.setTargetAtTime(0, end + hold, 0.2);
-    o.connect(g); g.connect(out); o.start(t0); o.stop(end + hold + 1); vib.start(t0); vib.stop(end + hold + 1);
-    return;
+// The victory tune: the climb on synth + theremin, long-short: F F# G G# A C G# C G B C E, bending into high F.
+const f = n => 440 * Math.pow(2, (n - 69) / 12);
+// cfg: mel (last note resolves up to F 77), bass [[midi, counts]], pedal midi or 0, bend [E hold, glide] in counts or null
+const SYN = {   // the victory tune: the climb, long-short (3:2), ending G B C E with a short bend into F
+  csyn3: { mel: [65, 66, 67, 68, 69, 72, 68, 72, 67, 71, 72, 76], dur: [1.2, 0.8, 1.2, 0.8, 1.2, 0.8, 1.2, 0.8, 1.2, 0.8, 1.2, 0.8], bass: [[41, 6], [44, 2], [36, 4]], pedal: 0, bend: [0.4, 0.4] },
+};
+function synthTimes(cfg) {   // start of each melody note, then the final F, in counts
+  const n = cfg.mel.length, d = cfg.dur || cfg.mel.map(() => 1), t = []; let c = 0;
+  for (let i = 0; i < n; i++) { t.push(c); c += d[i]; }
+  t.push(t[n - 1] + (cfg.bend ? cfg.bend[0] + cfg.bend[1] : d[n - 1])); return t;
+}
+function renderSynth(AC, step, theremin, level, key) {
+  const cfg = SYN[key], t0 = AC.currentTime + 0.05, out = AC.createGain(); out.gain.value = level; out.connect(AC.destination);
+  const wet = AC.createGain(); wet.gain.value = 0.22; const dl = AC.createDelay(1); dl.delayTime.value = 0.18;
+  const fb = AC.createGain(); fb.gain.value = 0.28; out.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(AC.destination);
+  function lead(m, start, dur, lv, bright, bend) {
+    const fr = f(m), lp = AC.createBiquadFilter(), g = AC.createGain(); lp.type = "lowpass"; lp.Q.value = 6;
+    lp.frequency.setValueAtTime(Math.min(12000, fr * bright), start); lp.frequency.setTargetAtTime(fr * 2.2, start + 0.005, 0.12);
+    g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv, start + 0.006); g.gain.setTargetAtTime(lv * 0.65, start + 0.006, 0.1); g.gain.setTargetAtTime(0, start + dur, 0.07);
+    for (const [type, cents, mul, a] of [["sawtooth", -8, 1, 0.5], ["sawtooth", 8, 1, 0.5], ["square", 0, 0.5, 0.25]]) {
+      const o = AC.createOscillator(), og = AC.createGain(); o.type = type; o.frequency.setValueAtTime(fr * mul, start); o.detune.value = cents; og.gain.value = a;
+      if (bend) { o.frequency.setValueAtTime(fr * mul, bend[1]); o.frequency.exponentialRampToValueAtTime(f(bend[0]) * mul, bend[2]); }
+      o.connect(og); og.connect(lp); o.start(start); o.stop(start + dur + 0.6); }
+    lp.connect(g); g.connect(out);
   }
-  // electro-punk: distorted power chords, pumping bass, kick and snare
-  const dist = AC.createWaveShaper(), curve = new Float32Array(1024);
-  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(4 * x); }
-  dist.curve = curve; const dlp = AC.createBiquadFilter(); dlp.type = "lowpass"; dlp.frequency.value = 4200;
-  const dg = AC.createGain(); dg.gain.value = 0.55; dist.connect(dlp); dlp.connect(dg); dg.connect(out);
-  function guitar(m, start, dur, lv) {   // root + fifth + octave through distortion = power chord
-    for (const [iv, a] of [[0, 1], [7, 0.8], [12, 0.5]]) for (const c of [-7, 7]) {
-      const o = AC.createOscillator(), g = AC.createGain(); o.type = "sawtooth"; o.frequency.value = f(m + iv); o.detune.value = c;
-      g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv * a * 0.3, start + 0.004); g.gain.setTargetAtTime(lv * a * 0.18, start + 0.01, 0.15);
-      g.gain.setTargetAtTime(0, start + dur, 0.05); o.connect(g); g.connect(dist); o.start(start); o.stop(start + dur + 0.4); }
+  function pad(m, start, dur, lv) {
+    const fr = f(m), lp = AC.createBiquadFilter(), g = AC.createGain(); lp.type = "lowpass"; lp.frequency.value = Math.min(2400, fr * 4);
+    g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv, start + 0.08); g.gain.setTargetAtTime(0, start + dur, 0.25);
+    for (const c of [-12, 0, 12]) { const o = AC.createOscillator(); o.type = "sawtooth"; o.frequency.value = fr; o.detune.value = c; o.connect(lp); o.start(start); o.stop(start + dur + 1.2); }
+    lp.connect(g); g.connect(out);
   }
-  function leadNote(m, start, dur, lv) { // bright square lead riding on top
-    const o = AC.createOscillator(), g = AC.createGain(), lp = AC.createBiquadFilter(); o.type = "square"; o.frequency.value = f(m);
-    lp.type = "lowpass"; lp.frequency.value = 5000; g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(lv, start + 0.004);
-    g.gain.setTargetAtTime(0, start + dur, 0.03); o.connect(lp); lp.connect(g); g.connect(out); o.start(start); o.stop(start + dur + 0.3);
-  }
-  const noise = AC.createBuffer(1, AC.sampleRate * 0.5, AC.sampleRate); { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  function kick(t) { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(1e-3, t + 0.25); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.3); }
-  function snare(t, len) { const n = AC.createBufferSource(), g = AC.createGain(), hp = AC.createBiquadFilter(); n.buffer = noise; hp.type = "highpass"; hp.frequency.value = 1500;
-    g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(1e-3, t + (len || 0.15)); n.connect(hp); hp.connect(g); g.connect(out); n.start(t); n.stop(t + (len || 0.15) + 0.05); }
-  CLIMB.forEach((m, i) => { const t = t0 + i * step; leadNote(m, t, step * 0.85, 0.16); guitar(CLIMB_BASS[i] - 12 + 12, t, step * 0.9, 0.9);
-    if (i % 2 === 0) kick(t); else snare(t); });
-  guitar(41, end, hold, 1); leadNote(77, end, hold * 0.8, 0.16); kick(end); snare(end, 0.9);
+  const mel = cfg.mel, n = mel.length, hold = 1.4, T = synthTimes(cfg).map(c => t0 + c * step), end = T[n];
+  mel.slice(0, n - 1).forEach((m, i) => lead(m, T[i], (T[i + 1] - T[i]) * 0.9, 0.5, 9));
+  if (cfg.bend) lead(mel[n - 1], T[n - 1], end - T[n - 1] + hold, 0.55, 10, [77, T[n - 1] + cfg.bend[0] * step, end]);   // E bends up into F
+  else { lead(mel[n - 1], T[n - 1], step * 0.9, 0.5, 9); lead(77, end, hold, 0.55, 10); }
+  let tb = t0; cfg.bass.forEach(([m, c], i) => {
+    const last = cfg.noFinalBass && i === cfg.bass.length - 1;   // last left-hand note lands with the final F and holds with it
+    lead(m, tb, last ? hold : c * step * 0.95, 0.45, 5); tb += c * step; });
+  if (!cfg.noFinalBass) lead(41, end, hold, 0.4, 5);
+  if (cfg.pedal) lead(cfg.pedal, t0, end - t0 + hold, 0.4, 5);   // one low F under everything
+  for (const m of [53, 57, 60, 65]) pad(m, end, hold, 0.12);
+  const o = AC.createOscillator(), g = AC.createGain(), vib = AC.createOscillator(), vg = AC.createGain();
+  o.type = "sine"; vib.frequency.value = 6.2; vib.connect(vg); vg.connect(o.frequency);
+  const notes = mel.concat([77]); o.frequency.setValueAtTime(f(notes[0] + 12), t0);
+  notes.forEach((m, i) => {
+    if (i === n && cfg.bend) o.frequency.setTargetAtTime(f(m + 12), T[n - 1] + cfg.bend[0] * step, cfg.bend[1] * step / 3);
+    else o.frequency.setTargetAtTime(f(m + 12), T[i], 0.035); });
+  vg.gain.setValueAtTime(0, t0); vg.gain.linearRampToValueAtTime(f(89) * 0.012, end + 0.6);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(theremin, t0 + 0.08); g.gain.setTargetAtTime(0, end + hold, 0.2);
+  o.connect(g); g.connect(out); o.start(t0); o.stop(end + hold + 1); vib.start(t0); vib.stop(end + hold + 1);
+  return t0;
 }
 
 let soundOn = true; try { soundOn = localStorage.getItem("puzzleSound") !== "off"; } catch (e) {}   // on unless the player turned it off
 let AC = null;
-function fanfare(soft) {                        // the victory tune: "climb", electro-punk; quieter and a bit slower after hints
+function fanfare(soft) {                        // the victory tune: the climb on synth + theremin, long-short; quieter and a bit slower after hints
   if (!soundOn) return;
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
     if (AC.state === "suspended") AC.resume();
-    renderClimb(AC, "punk", soft ? 0.17 : 0.14, soft ? 0.1 : 0.2);
+    renderSynth(AC, soft ? 0.17 : 0.14, soft ? 0.12 : 0.18, soft ? 0.12 : 0.22, "csyn3");
   } catch (e) {}
 }
 function chime() {                              // gentle sound check when sound is switched on: C (3 counts), C (3), E (2), then C and F together (4)
@@ -170,7 +170,7 @@ function soundButton(el) {
 
 // ---------------- built-in puzzles ----------------
 const BUILTIN = [
-  { type: "wio", title: "Wordle in One", rows: [{ guess: "deity", answer: "yield" }, { guess: "katie", answer: "haiku" }, { guess: "muons", answer: "bonus" }],
+  { type: "wio", title: "Wordle in One", rows: [{ guess: "soils", answer: "close" }, { guess: "sneak", answer: "geeky" }, { guess: "katie", answer: "haiku" }],
     poem: "Puzzles are unique, / and when all are completed, / ___ ___ ___." },
   { type: "xword", tab: "Mini", title: "Mini crossword: \u201cSpring break, e.g., in the Mojave?\u201d", grid: ["##gob", "#brae", "class", "audit", "bees#"],
     across: { 1: "Big wad", 4: "Hill by a loch, that anagrams to an ursine animal", 5: "Pupil's location", 6: "Sit in on", 7: "Spell-offs" },
